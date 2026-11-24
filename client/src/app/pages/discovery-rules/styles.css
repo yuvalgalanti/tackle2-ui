@@ -1,0 +1,113 @@
+.discovery-rules-page {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+}
+.discovery-source-filter {
+  min-width: 160px;
+}
+.discovery-target-gallery {
+  margin-block-start: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.discovery-review-details {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+  margin-block: 24px;
+}
+.discovery-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+}
+.discovery-heading h1 {
+  margin-bottom: 8px;
+}
+.discovery-section-title {
+  margin-block-start: 24px;
+}
+.discovery-summary {
+  display: flex;
+  gap: 48px;
+  margin-bottom: 16px;
+}
+.discovery-summary > div {
+  display: flex;
+  flex-direction: column;
+}
+.discovery-summary strong {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+.discovery-summary span {
+  color: var(--pf-t--global--text--color--subtle);
+}
+.discovery-labels,
+.discovery-details dd {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.discovery-details {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 12px;
+  margin: 22px 0;
+}
+.discovery-details dt {
+  font-weight: 700;
+}
+.discovery-yaml {
+  overflow: auto;
+  background: var(--pf-t--global--background--color--secondary--default);
+  padding: 16px;
+  margin-top: 16px;
+  white-space: pre-wrap;
+}
+.discovery-choice {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+}
+.discovery-coverage {
+  margin: 22px 0;
+  font-size: 1.1rem;
+}
+.discovery-coverage strong {
+  font-size: 1.8rem;
+}
+.discovery-editor {
+  display: grid;
+  gap: 8px;
+  max-width: 650px;
+}
+.discovery-editor .pf-v6-c-form-control {
+  font-family: monospace;
+}
+.discovery-editor .pf-v6-c-button {
+  justify-self: start;
+}
+.discovery-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+.discovery-coverage-row {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+}
+@media (max-width: 700px) {
+  .discovery-heading,
+  .discovery-summary {
+    flex-wrap: wrap;
+  }
+  .discovery-details,
+  .discovery-coverage-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

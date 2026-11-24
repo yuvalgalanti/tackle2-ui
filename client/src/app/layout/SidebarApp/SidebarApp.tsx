@@ -103,6 +103,7 @@ const PersonaSidebar: FC<{
   setLastPersona: (persona: PersonaType) => void;
 }> = ({ children, selectedPersona, setLastPersona }) => {
   const adminAccess = useHasSomeScopes(adminViewScopes);
+  const discoveryAccess = useHasSomeScopes(["rulesets:get"]);
 
   useEffect(() => {
     setLastPersona(selectedPersona);
@@ -110,7 +111,7 @@ const PersonaSidebar: FC<{
 
   const personaOptions = [
     "MIGRATION",
-    adminAccess && "ADMINISTRATION",
+    (adminAccess || discoveryAccess) && "ADMINISTRATION",
     isDevtoolsEnabled && "DEVTOOL",
   ].filter<PersonaType>(Boolean);
 
@@ -129,7 +130,9 @@ const PersonaSidebar: FC<{
           }))}
           onSelect={(value) => {
             const startPath =
-              PersonaDefinition[value as PersonaType]?.startPath;
+              value === "ADMINISTRATION" && !adminAccess
+                ? AdminPaths.discoveryRules
+                : PersonaDefinition[value as PersonaType]?.startPath;
             if (value !== selectedPersona && startPath) {
               navigate(startPath);
             }
@@ -289,94 +292,116 @@ const AdminSidebar = ({
 }) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const adminAccess = useHasSomeScopes(adminViewScopes);
   return (
     <PersonaSidebar
       selectedPersona="ADMINISTRATION"
       setLastPersona={setLastPersona}
     >
       <NavList title="Admin">
-        <NavItem isActive={isNavItemActive(pathname, AdminPaths.general)}>
-          <NavLink to={AdminPaths.general}>{t("terms.general")}</NavLink>
-        </NavItem>
-        <NavItem isActive={isNavItemActive(pathname, AdminPaths.identities)}>
-          <NavLink to={AdminPaths.identities}>{t("terms.credentials")}</NavLink>
-        </NavItem>
-        <NavExpandable
-          title="Repositories"
-          srText="SR Link"
-          groupId="admin-repos"
-          isExpanded
-        >
-          <NavItem
-            isActive={isNavItemActive(pathname, AdminPaths.repositoriesGit)}
-          >
-            <NavLink to={AdminPaths.repositoriesGit}>Git</NavLink>
-          </NavItem>
-          <NavItem
-            isActive={isNavItemActive(pathname, AdminPaths.repositoriesSvn)}
-          >
-            <NavLink to={AdminPaths.repositoriesSvn}>Subversion</NavLink>
-          </NavItem>
-          <NavItem
-            isActive={isNavItemActive(pathname, AdminPaths.repositoriesMvn)}
-          >
-            <NavLink to={AdminPaths.repositoriesMvn}>Maven</NavLink>
-          </NavItem>
-        </NavExpandable>
-        <NavItem isActive={isNavItemActive(pathname, AdminPaths.proxies)}>
-          <NavLink to={AdminPaths.proxies}>Proxy</NavLink>
-        </NavItem>
-        <NavExpandable
-          title="Issue management"
-          srText="SR Link"
-          groupId="admin-issue-management"
-          isExpanded
-        >
-          <NavItem isActive={isNavItemActive(pathname, AdminPaths.jira)}>
-            <NavLink to={AdminPaths.jira}>Jira</NavLink>
-          </NavItem>
-        </NavExpandable>
-        <NavItem isActive={isNavItemActive(pathname, AdminPaths.assessment)}>
-          <NavLink to={AdminPaths.assessment}>
-            {t("terms.assessmentQuestionnaires")}
-          </NavLink>
-        </NavItem>
+        {adminAccess && (
+          <>
+            <NavItem isActive={isNavItemActive(pathname, AdminPaths.general)}>
+              <NavLink to={AdminPaths.general}>{t("terms.general")}</NavLink>
+            </NavItem>
+            <NavItem
+              isActive={isNavItemActive(pathname, AdminPaths.identities)}
+            >
+              <NavLink to={AdminPaths.identities}>
+                {t("terms.credentials")}
+              </NavLink>
+            </NavItem>
+            <NavExpandable
+              title="Repositories"
+              srText="SR Link"
+              groupId="admin-repos"
+              isExpanded
+            >
+              <NavItem
+                isActive={isNavItemActive(pathname, AdminPaths.repositoriesGit)}
+              >
+                <NavLink to={AdminPaths.repositoriesGit}>Git</NavLink>
+              </NavItem>
+              <NavItem
+                isActive={isNavItemActive(pathname, AdminPaths.repositoriesSvn)}
+              >
+                <NavLink to={AdminPaths.repositoriesSvn}>Subversion</NavLink>
+              </NavItem>
+              <NavItem
+                isActive={isNavItemActive(pathname, AdminPaths.repositoriesMvn)}
+              >
+                <NavLink to={AdminPaths.repositoriesMvn}>Maven</NavLink>
+              </NavItem>
+            </NavExpandable>
+            <NavItem isActive={isNavItemActive(pathname, AdminPaths.proxies)}>
+              <NavLink to={AdminPaths.proxies}>Proxy</NavLink>
+            </NavItem>
+            <NavExpandable
+              title="Issue management"
+              srText="SR Link"
+              groupId="admin-issue-management"
+              isExpanded
+            >
+              <NavItem isActive={isNavItemActive(pathname, AdminPaths.jira)}>
+                <NavLink to={AdminPaths.jira}>Jira</NavLink>
+              </NavItem>
+            </NavExpandable>
+            <NavItem
+              isActive={isNavItemActive(pathname, AdminPaths.assessment)}
+            >
+              <NavLink to={AdminPaths.assessment}>
+                {t("terms.assessmentQuestionnaires")}
+              </NavLink>
+            </NavItem>
+            <NavItem
+              isActive={isNavItemActive(pathname, AdminPaths.sourcePlatforms)}
+            >
+              <NavLink to={AdminPaths.sourcePlatforms}>
+                {t("terms.sourcePlatforms")}
+              </NavLink>
+            </NavItem>
+            <NavItem
+              isActive={isNavItemActive(pathname, AdminPaths.assetGenerators)}
+            >
+              <NavLink to={AdminPaths.assetGenerators}>
+                {t("terms.generators")}
+              </NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, UniversalPaths.tasks)}>
+              <NavLink to={UniversalPaths.tasks}>{t("sidebar.tasks")}</NavLink>
+            </NavItem>
+            <NavExpandable
+              title={t("sidebar.group.userManagement")}
+              srText={t("sidebar.group.userManagement")}
+              groupId="admin-user-management"
+              isExpanded
+            >
+              <NavItem isActive={isNavItemActive(pathname, AdminPaths.users)}>
+                <NavLink to={AdminPaths.users}>{t("sidebar.users")}</NavLink>
+              </NavItem>
+              <NavItem
+                isActive={isNavItemActive(pathname, UniversalPaths.tokens)}
+              >
+                <NavLink to={UniversalPaths.tokens}>
+                  {t("sidebar.tokens")}
+                </NavLink>
+              </NavItem>
+              <NavItem isActive={isNavItemActive(pathname, AdminPaths.roles)}>
+                <NavLink to={AdminPaths.roles}>{t("sidebar.roles")}</NavLink>
+              </NavItem>
+              <NavItem isActive={isNavItemActive(pathname, AdminPaths.scopes)}>
+                <NavLink to={AdminPaths.scopes}>{t("sidebar.scopes")}</NavLink>
+              </NavItem>
+            </NavExpandable>
+          </>
+        )}
         <NavItem
-          isActive={isNavItemActive(pathname, AdminPaths.sourcePlatforms)}
+          isActive={isNavItemActive(pathname, AdminPaths.discoveryRules)}
         >
-          <NavLink to={AdminPaths.sourcePlatforms}>
-            {t("terms.sourcePlatforms")}
+          <NavLink to={AdminPaths.discoveryRules}>
+            {t("discoveryRules.title")}
           </NavLink>
         </NavItem>
-        <NavItem
-          isActive={isNavItemActive(pathname, AdminPaths.assetGenerators)}
-        >
-          <NavLink to={AdminPaths.assetGenerators}>
-            {t("terms.generators")}
-          </NavLink>
-        </NavItem>
-        <NavItem isActive={isNavItemActive(pathname, UniversalPaths.tasks)}>
-          <NavLink to={UniversalPaths.tasks}>{t("sidebar.tasks")}</NavLink>
-        </NavItem>
-        <NavExpandable
-          title={t("sidebar.group.userManagement")}
-          srText={t("sidebar.group.userManagement")}
-          groupId="admin-user-management"
-          isExpanded
-        >
-          <NavItem isActive={isNavItemActive(pathname, AdminPaths.users)}>
-            <NavLink to={AdminPaths.users}>{t("sidebar.users")}</NavLink>
-          </NavItem>
-          <NavItem isActive={isNavItemActive(pathname, UniversalPaths.tokens)}>
-            <NavLink to={UniversalPaths.tokens}>{t("sidebar.tokens")}</NavLink>
-          </NavItem>
-          <NavItem isActive={isNavItemActive(pathname, AdminPaths.roles)}>
-            <NavLink to={AdminPaths.roles}>{t("sidebar.roles")}</NavLink>
-          </NavItem>
-          <NavItem isActive={isNavItemActive(pathname, AdminPaths.scopes)}>
-            <NavLink to={AdminPaths.scopes}>{t("sidebar.scopes")}</NavLink>
-          </NavItem>
-        </NavExpandable>
       </NavList>
     </PersonaSidebar>
   );

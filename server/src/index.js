@@ -8,6 +8,7 @@ import { createHttpTerminator } from "http-terminator";
 
 import { brandingStrings } from "@konveyor-ui/common";
 
+import { mockHub } from "./mockHub.js";
 import proxies from "./proxies.js";
 import { serializeClientConfig, serverConfig } from "./serverConfig.js";
 
@@ -20,6 +21,12 @@ const port = parseInt(serverConfig.PORT, 10) || (developmentMode ? 9000 : 8080);
 
 const app = express();
 app.set("x-powered-by", false);
+
+// An explicit local preview mode with self-contained data for Migration and
+// Administration. Keep this ahead of the Hub proxy so a cluster is optional.
+if (process.env.MOCK === "full") {
+  app.use("/hub", express.json({ strict: false }), mockHub);
+}
 
 // Setup proxies that should always be available
 if (developmentMode || serverConfig.KEYCLOAK_SERVER_URL) {

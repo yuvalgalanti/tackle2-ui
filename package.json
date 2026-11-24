@@ -20,6 +20,7 @@
     "start:dev:client": "wait-on -l -d 500 common/dist/index.mjs && npm run start:dev -w client",
     "start:dev": "concurrently -n port-forward,common,server,client -c 'white.bold.inverse,green.bold.inverse,teal,blue.bold.inverse' 'npm:port-forward' 'npm:start:dev:common' 'npm:start:dev:server' 'npm:start:dev:client'",
     "start": "npm run build -w common -w client && npm run start -w server",
+    "start:mock": "npm run build -w common -w client && MOCK=full PORT=9010 npm run start -w server",
     "test": "npm run test -ws --if-present --",
     "test:e2e": "npm run test:e2e -ws --if-present --",
     "format": "scripts/prettier-w.sh --ignore-unknown --write . && npm run format -ws --if-present",

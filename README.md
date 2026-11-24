@@ -67,6 +67,13 @@ The dev server enables the agentic console by default. Against a Hub without the
 pages fail on load; hide it with `AGENTIC_ENABLED=false npm run start:dev` (see
 [Understanding the local development environment](#understanding-the-local-development-environment)).
 
+### Preview Migration and Administration without a Hub
+
+Run `npm run start:mock` and open `http://localhost:9010`. This explicit preview mode serves
+representative, connected data for the Migration and Administration pages, including applications,
+assessments, analysis results, settings, and user management. Changes made in the preview are kept
+in memory until the server restarts. It does not contact or change a Konveyor Hub.
+
 ## Konveyor environment setup
 
 Summary of tasks to setup a local environment:

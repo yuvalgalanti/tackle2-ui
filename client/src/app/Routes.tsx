@@ -45,6 +45,7 @@ const Identities = lazy(() => import("./pages/identities"));
 const Proxies = lazy(() => import("./pages/proxies"));
 const MigrationTargets = lazy(() => import("./pages/migration-targets"));
 const General = lazy(() => import("./pages/general"));
+const DiscoveryRules = lazy(() => import("./pages/discovery-rules"));
 const MigrationWaves = lazy(() => import("./pages/migration-waves"));
 const Jira = lazy(() => import("./pages/external/jira"));
 const Issues = lazy(() => import("./pages/issues/issues-page"));
@@ -181,6 +182,8 @@ export const universalRoutes: IRoute<UniversalPathValues>[] = [
 
 export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: General, path: Paths.general },
+  { comp: DiscoveryRules, path: Paths.discoveryRules },
+  { comp: DiscoveryRules, path: Paths.discoveryRuleProfile },
   { comp: Identities, path: Paths.identities },
   { comp: RepositoriesGit, path: Paths.repositoriesGit },
   { comp: RepositoriesSvn, path: Paths.repositoriesSvn },
@@ -233,7 +236,15 @@ export const AppRoutes = () => {
               key={index}
               path={path}
               element={
-                <RouteWrapper comp={comp} requiredScopes={adminViewScopes} />
+                <RouteWrapper
+                  comp={comp}
+                  requiredScopes={
+                    path === Paths.discoveryRules ||
+                    path === Paths.discoveryRuleProfile
+                      ? ["rulesets:get"]
+                      : adminViewScopes
+                  }
+                />
               }
             />
           ))}
