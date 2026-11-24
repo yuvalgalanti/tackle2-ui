@@ -17,6 +17,7 @@ import {
   Label,
   PageSection,
   SearchInput,
+  Switch,
   TextArea,
   Title,
   Toolbar,
@@ -47,7 +48,7 @@ import {
 } from "./CreateDiscoveryProfileWizard";
 import "./styles.css";
 
-type Rule = {
+export type Rule = {
   id: string;
   description: string;
   labels: string[];
@@ -56,12 +57,12 @@ type Rule = {
   outcome: string;
   outcomeType: "Tag" | "Issue";
 };
-type CustomRule = Rule & {
+export type CustomRule = Rule & {
   source: "Git repository" | "Subversion repository" | "Uploaded YAML";
   repository?: string;
   branch?: string;
 };
-type RuleSet = {
+export type RuleSet = {
   id: string;
   name: string;
   description: string;
@@ -70,7 +71,7 @@ type RuleSet = {
   labels: string[];
   rules: Rule[];
 };
-type DiscoveryProfile = {
+export type DiscoveryProfile = {
   id: string;
   name: string;
   description: string;
@@ -82,7 +83,7 @@ type DiscoveryProfile = {
 };
 
 // Illustrative seeded content for a UI prototype. The Hub does not supply these definitions yet.
-const sets: RuleSet[] = [
+export const sets: RuleSet[] = [
   {
     id: "java-discovery",
     name: "Java discovery",
@@ -177,7 +178,7 @@ const sets: RuleSet[] = [
     ],
   },
 ];
-const profiles: DiscoveryProfile[] = [
+export const profiles: DiscoveryProfile[] = [
   {
     id: "java-default",
     name: "Java discovery",
@@ -194,7 +195,7 @@ const profiles: DiscoveryProfile[] = [
     source: "Custom",
   },
 ];
-const seededCustomRules: Record<string, CustomRule[]> = {
+export const seededCustomRules: Record<string, CustomRule[]> = {
   "java-default": [
     {
       id: "internal-api-endpoint",
@@ -211,7 +212,7 @@ const seededCustomRules: Record<string, CustomRule[]> = {
   ],
 };
 
-const selectableLabels = ["discovery=language", "discovery=technology"];
+export const selectableLabels = ["discovery=language", "discovery=technology"];
 const technicalLabel = "konveyor.io/include=always";
 const initialSets = ["java-discovery", "java-web"];
 const initialLabels = [...selectableLabels];
@@ -246,7 +247,7 @@ const profileCoverage = (
     .length;
 };
 
-const ruleYaml = (rule: Rule) =>
+export const ruleYaml = (rule: Rule) =>
   dump({
     id: rule.id,
     description: rule.description,
@@ -540,6 +541,14 @@ export const DiscoveryRules = () => {
           <Button onClick={() => setWizardMode("create")}>
             {t("discoveryRules.createNewProfile")}
           </Button>
+        )}
+        {view === "browse" && (
+          <Switch
+            id="discoverers-experience-switch-legacy"
+            label={t("discoverers.newExperienceSwitch")}
+            isChecked={false}
+            onChange={() => navigate(AdminPaths.discoverers)}
+          />
         )}
       </div>
       {profileId && (

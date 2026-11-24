@@ -46,6 +46,7 @@ const Proxies = lazy(() => import("./pages/proxies"));
 const MigrationTargets = lazy(() => import("./pages/migration-targets"));
 const General = lazy(() => import("./pages/general"));
 const DiscoveryRules = lazy(() => import("./pages/discovery-rules"));
+const Discoverers = lazy(() => import("./pages/discoverers"));
 const MigrationWaves = lazy(() => import("./pages/migration-waves"));
 const Jira = lazy(() => import("./pages/external/jira"));
 const Issues = lazy(() => import("./pages/issues/issues-page"));
@@ -182,6 +183,9 @@ export const universalRoutes: IRoute<UniversalPathValues>[] = [
 
 export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: General, path: Paths.general },
+  { comp: Discoverers, path: Paths.discoverers },
+  { comp: Discoverers, path: Paths.technologyDiscovery },
+  { comp: Discoverers, path: Paths.discoveryBundle },
   { comp: DiscoveryRules, path: Paths.discoveryRules },
   { comp: DiscoveryRules, path: Paths.discoveryRuleProfile },
   { comp: Identities, path: Paths.identities },
@@ -240,7 +244,10 @@ export const AppRoutes = () => {
                   comp={comp}
                   requiredScopes={
                     path === Paths.discoveryRules ||
-                    path === Paths.discoveryRuleProfile
+                    path === Paths.discoveryRuleProfile ||
+                    path === Paths.discoverers ||
+                    path === Paths.technologyDiscovery ||
+                    path === Paths.discoveryBundle
                       ? ["rulesets:get"]
                       : adminViewScopes
                   }

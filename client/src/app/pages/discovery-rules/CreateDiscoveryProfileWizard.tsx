@@ -73,6 +73,9 @@ export const CreateDiscoveryProfileWizard = ({
   customRules,
   supportedLabels,
   initialProfile,
+  kind = "profile",
+  currentCoverage,
+  getCoverage,
   onClose,
   onSave,
 }: {
@@ -82,6 +85,9 @@ export const CreateDiscoveryProfileWizard = ({
   customRules: DiscoveryTargetOption[];
   supportedLabels: string[];
   initialProfile?: NewDiscoveryProfile;
+  kind?: "profile" | "bundle";
+  currentCoverage?: number;
+  getCoverage?: (profile: NewDiscoveryProfile) => number;
   onClose: () => void;
   onSave: (profile: NewDiscoveryProfile) => void;
 }) => {
@@ -220,8 +226,12 @@ export const CreateDiscoveryProfileWizard = ({
   const isEditing = Boolean(initialProfile);
   const wizardTitle = t(
     isEditing
-      ? "discoveryRules.editDiscoveryProfile"
-      : "discoveryRules.createProfile"
+      ? kind === "bundle"
+        ? "discoverers.editBundle"
+        : "discoveryRules.editDiscoveryProfile"
+      : kind === "bundle"
+        ? "discoverers.createBundle"
+        : "discoveryRules.createProfile"
   );
 
   return (
@@ -233,20 +243,36 @@ export const CreateDiscoveryProfileWizard = ({
       >
         <WizardStep
           id="discovery-profile-details"
-          name={t("discoveryRules.profileDetails")}
+          name={t(
+            kind === "bundle"
+              ? "discoverers.bundleDetails"
+              : "discoveryRules.profileDetails"
+          )}
           footer={{ isNextDisabled: !nameValid }}
         >
           <Form isHorizontal onSubmit={(event) => event.preventDefault()}>
             <Content>
               <Title headingLevel="h3" size="xl">
-                {t("discoveryRules.profileDetails")}
+                {t(
+                  kind === "bundle"
+                    ? "discoverers.bundleDetails"
+                    : "discoveryRules.profileDetails"
+                )}
               </Title>
               <Content component="p">
-                {t("discoveryRules.profileDetailsHelp")}
+                {t(
+                  kind === "bundle"
+                    ? "discoverers.bundleDetailsHelp"
+                    : "discoveryRules.profileDetailsHelp"
+                )}
               </Content>
             </Content>
             <FormGroup
-              label={t("discoveryRules.profileName")}
+              label={t(
+                kind === "bundle"
+                  ? "discoverers.bundleName"
+                  : "discoveryRules.profileName"
+              )}
               isRequired
               fieldId="new-discovery-profile-name"
             >
@@ -459,7 +485,11 @@ export const CreateDiscoveryProfileWizard = ({
           name={t("discoveryRules.reviewStep")}
           footer={{
             nextButtonText: t(
-              isEditing ? "actions.save" : "discoveryRules.createProfile"
+              isEditing
+                ? "actions.save"
+                : kind === "bundle"
+                  ? "discoverers.createBundle"
+                  : "discoveryRules.createProfile"
             ),
             onNext: () => {
               void handleSubmit(onSave)();
@@ -472,14 +502,22 @@ export const CreateDiscoveryProfileWizard = ({
             </Title>
             <Content component="p">
               {t(
-                isEditing
-                  ? "discoveryRules.reviewEditProfileHelp"
-                  : "discoveryRules.reviewProfileHelp"
+                kind === "bundle"
+                  ? "discoverers.reviewBundleHelp"
+                  : isEditing
+                    ? "discoveryRules.reviewEditProfileHelp"
+                    : "discoveryRules.reviewProfileHelp"
               )}
             </Content>
           </Content>
           <div className="discovery-review-details">
-            <strong>{t("discoveryRules.profileName")}</strong>
+            <strong>
+              {t(
+                kind === "bundle"
+                  ? "discoverers.bundleName"
+                  : "discoveryRules.profileName"
+              )}
+            </strong>
             <span>{name}</span>
             <strong>{t("discoveryRules.description")}</strong>
             <span>{description || "—"}</span>
@@ -501,13 +539,30 @@ export const CreateDiscoveryProfileWizard = ({
             <span>{additionalSourceLabels || "—"}</span>
             <strong>{t("discoveryRules.excludedRuleLabels")}</strong>
             <span>{excludedRuleLabels || "—"}</span>
+            {getCoverage && currentCoverage !== undefined && (
+              <>
+                <strong>{t("discoverers.coverageChange")}</strong>
+                <span>
+                  {currentCoverage} → {getCoverage(getValues())}{" "}
+                  {t("discoverers.rules")}
+                </span>
+              </>
+            )}
           </div>
           <Alert
             variant="info"
             isInline
-            title={t("discoveryRules.prototypeTitle")}
+            title={t(
+              kind === "bundle"
+                ? "discoverers.prototypeTitle"
+                : "discoveryRules.prototypeTitle"
+            )}
           >
-            {t("discoveryRules.prototypeBody")}
+            {t(
+              kind === "bundle"
+                ? "discoverers.prototypeBody"
+                : "discoveryRules.prototypeBody"
+            )}
           </Alert>
         </WizardStep>
       </Wizard>

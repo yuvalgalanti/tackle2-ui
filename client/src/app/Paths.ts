@@ -77,6 +77,9 @@ export type UniversalPathValues =
 export const AdminPaths = {
   // Administrator perspective
   general: "/general",
+  discoverers: "/discoverers",
+  technologyDiscovery: "/discoverers/technology",
+  discoveryBundle: "/discoverers/technology/bundles/:bundleId",
   discoveryRules: "/discovery-rules",
   discoveryRuleProfile: "/discovery-rules/:profileId",
   identities: "/identities",

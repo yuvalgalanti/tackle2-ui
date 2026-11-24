@@ -3,6 +3,16 @@
   gap: 20px;
   width: 100%;
 }
+.discoverer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+}
+.discoverer-grid .pf-v6-c-card__body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
 .discovery-source-filter {
   min-width: 160px;
 }

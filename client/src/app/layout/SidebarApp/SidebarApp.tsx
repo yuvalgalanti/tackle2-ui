@@ -131,7 +131,7 @@ const PersonaSidebar: FC<{
           onSelect={(value) => {
             const startPath =
               value === "ADMINISTRATION" && !adminAccess
-                ? AdminPaths.discoveryRules
+                ? AdminPaths.discoverers
                 : PersonaDefinition[value as PersonaType]?.startPath;
             if (value !== selectedPersona && startPath) {
               navigate(startPath);
@@ -396,10 +396,13 @@ const AdminSidebar = ({
           </>
         )}
         <NavItem
-          isActive={isNavItemActive(pathname, AdminPaths.discoveryRules)}
+          isActive={
+            isNavItemActive(pathname, AdminPaths.discoverers) ||
+            isNavItemActive(pathname, AdminPaths.discoveryRules)
+          }
         >
-          <NavLink to={AdminPaths.discoveryRules}>
-            {t("discoveryRules.title")}
+          <NavLink to={AdminPaths.discoverers}>
+            {t("discoverers.title")}
           </NavLink>
         </NavItem>
       </NavList>

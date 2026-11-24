@@ -74,6 +74,11 @@ representative, connected data for the Migration and Administration pages, inclu
 assessments, analysis results, settings, and user management. Changes made in the preview are kept
 in memory until the server restarts. It does not contact or change a Konveyor Hub.
 
+The Discoverers prototype is at `http://localhost:9010/discoverers`. Its experience switch opens
+the previous Discovery Rule Profiles prototype at `http://localhost:9010/discovery-rules` and
+switches back without overwriting either screen's browser-session data. The local Git branch
+`discovery-profiles-baseline` preserves the previous implementation.
+
 ## Konveyor environment setup
 
 Summary of tasks to setup a local environment:
