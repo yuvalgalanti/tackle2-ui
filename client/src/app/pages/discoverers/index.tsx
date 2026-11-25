@@ -72,7 +72,22 @@ const initialBundles = (
   builtInDescription: string
 ): Bundle[] => {
   const saved = readState<Bundle[] | null>("discoverer-bundles-v2", null);
-  if (saved) return saved;
+  if (saved)
+    return saved.map((bundle) =>
+      bundle.id === "java-default"
+        ? {
+            ...bundle,
+            name:
+              bundle.name === "discoverers.builtInBundleName"
+                ? builtInName
+                : bundle.name,
+            description:
+              bundle.description === "discoverers.builtInBundleDescription"
+                ? builtInDescription
+                : bundle.description,
+          }
+        : bundle
+    );
   const legacy = readState<DiscoveryProfile[]>("discovery-profiles", profiles);
   const seededBundle =
     legacy.find((profile) => profile.id === "java-default") ?? profiles[0];
@@ -136,8 +151,12 @@ export const Discoverers = () => {
   const canEdit = useHasSomeScopes(["settings:put"]);
   const [bundles, setBundles] = useState<Bundle[]>(() =>
     initialBundles(
-      t("discoverers.builtInBundleName"),
-      t("discoverers.builtInBundleDescription")
+      t("discoverers.builtInBundleName", {
+        defaultValue: "Built-in discovery rules",
+      }),
+      t("discoverers.builtInBundleDescription", {
+        defaultValue: "Seeded technology discovery rules and label selections.",
+      })
     )
   );
   const [customRules, setCustomRules] = useState<BundleRules>(() =>
@@ -355,6 +374,11 @@ export const Discoverers = () => {
               ? t("discoverers.title")
               : heading}
           </Title>
+          {pathname === AdminPaths.technologyDiscovery && (
+            <Content component="p">
+              {t("discoverers.technologyDescription")}
+            </Content>
+          )}
         </div>
         <Switch
           id="discoverers-experience-switch"
@@ -444,9 +468,6 @@ export const Discoverers = () => {
                   </Button>
                 )}
               </div>
-              <Content>
-                {t("discoverers.effectiveRules", { count: effectiveIds.size })}
-              </Content>
               {!technologyEnabled && (
                 <Alert
                   variant="info"
