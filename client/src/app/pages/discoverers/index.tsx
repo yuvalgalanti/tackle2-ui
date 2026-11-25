@@ -369,48 +369,64 @@ export const Discoverers = () => {
       {notice && <Alert variant="success" isInline title={notice} />}
 
       {pathname === AdminPaths.discoverers ? (
-        <div className="discoverer-grid">
-          <Card>
-            <CardBody>
-              <Title headingLevel="h2">
-                {t("discoverers.languageDiscovery")}
-              </Title>
-              <Label color="blue">{t("discoverers.alwaysOn")}</Label>
-              <Content>{t("discoverers.languageDescription")}</Content>
-              <Content>{t("discoverers.languageNoRules")}</Content>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardBody>
-              <div className="discovery-heading">
-                <Title headingLevel="h2">
-                  {t("discoverers.technologyDiscovery")}
-                </Title>
-                {canEdit && (
-                  <Switch
-                    id="technology-discovery-toggle"
-                    label={t("discoverers.enabled")}
-                    aria-label={t("discoverers.technologyDiscovery")}
-                    isChecked={technologyEnabled}
-                    onChange={(_event, checked) =>
-                      setTechnologyEnabled(checked)
-                    }
-                  />
-                )}
-              </div>
-              <Content>{t("discoverers.technologyDescription")}</Content>
-              <Content>
-                {t("discoverers.bundleSummary", {
-                  count: bundles.length,
-                  rules: effectiveIds.size,
-                })}
-              </Content>
-              <Button onClick={() => navigate(AdminPaths.technologyDiscovery)}>
-                {t("discoverers.viewBundles")}
-              </Button>
-            </CardBody>
-          </Card>
-        </div>
+        <Card>
+          <CardBody>
+            <Table aria-label={t("discoverers.title")} variant="compact">
+              <Thead>
+                <Tr>
+                  <Th width={20}>{t("discoverers.discoverer")}</Th>
+                  <Th width={40}>{t("discoverers.description")}</Th>
+                  <Th width={15}>{t("discoverers.ruleBundles")}</Th>
+                  <Th width={15}>{t("discoverers.effectiveRulesLabel")}</Th>
+                  <Th width={10}>{t("discoverers.enabled")}</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                <Tr>
+                  <Td>{t("discoverers.languageDiscovery")}</Td>
+                  <Td>
+                    {t("discoverers.languageDescription")}{" "}
+                    {t("discoverers.languageNoRules")}
+                  </Td>
+                  <Td>—</Td>
+                  <Td>—</Td>
+                  <Td>
+                    <Switch
+                      id="language-discovery-toggle"
+                      aria-label={t("discoverers.languageDiscovery")}
+                      isChecked
+                      isDisabled
+                    />
+                  </Td>
+                </Tr>
+                <Tr>
+                  <Td>
+                    <Button
+                      variant="link"
+                      onClick={() => navigate(AdminPaths.technologyDiscovery)}
+                    >
+                      {t("discoverers.technologyDiscovery")}
+                    </Button>
+                  </Td>
+                  <Td>{t("discoverers.technologyDescription")}</Td>
+                  <Td>{bundles.length}</Td>
+                  <Td>{effectiveIds.size}</Td>
+                  <Td>
+                    <Switch
+                      id="technology-discovery-toggle"
+                      aria-label={t("discoverers.technologyDiscovery")}
+                      isChecked={technologyEnabled}
+                      isDisabled={!canEdit}
+                      onChange={(_event, checked) =>
+                        setTechnologyEnabled(checked)
+                      }
+                    />
+                  </Td>
+                </Tr>
+              </Tbody>
+            </Table>
+          </CardBody>
+        </Card>
       ) : !bundleId ? (
         <>
           <Card>

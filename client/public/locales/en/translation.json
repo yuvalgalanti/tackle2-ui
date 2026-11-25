@@ -1279,6 +1279,7 @@
   },
   "discoverers": {
     "title": "Discoverers",
+    "discoverer": "Discoverer",
     "viewPreviousExperience": "View previous prototype",
     "viewNewExperience": "View Discoverers prototype",
     "newExperienceSwitch": "New Discoverers experience",
