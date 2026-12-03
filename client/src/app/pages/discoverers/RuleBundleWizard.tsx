@@ -32,7 +32,7 @@ export type DiscoveryTargetOption = {
   groupId?: string;
 };
 
-export type NewDiscoveryProfile = {
+export type NewRuleBundle = {
   name: string;
   description: string;
   setIds: string[];
@@ -50,7 +50,7 @@ export type NewDiscoveryProfile = {
 
 type SelectionField = "setIds" | "ruleIds" | "customRuleIds" | "labels";
 
-const defaults: NewDiscoveryProfile = {
+const defaults: NewRuleBundle = {
   name: "",
   description: "",
   setIds: [],
@@ -66,30 +66,30 @@ const defaults: NewDiscoveryProfile = {
   excludedRuleLabels: "",
 };
 
-export const CreateDiscoveryProfileWizard = ({
+export const RuleBundleWizard = ({
+  direct = false,
   existingNames,
   ruleSets,
   rules,
   customRules,
   supportedLabels,
-  initialProfile,
-  kind = "profile",
+  initialBundle,
   currentCoverage,
   getCoverage,
   onClose,
   onSave,
 }: {
+  direct?: boolean;
   existingNames: string[];
   ruleSets: DiscoveryTargetOption[];
   rules: DiscoveryTargetOption[];
   customRules: DiscoveryTargetOption[];
   supportedLabels: string[];
-  initialProfile?: NewDiscoveryProfile;
-  kind?: "profile" | "bundle";
+  initialBundle?: NewRuleBundle;
   currentCoverage?: number;
-  getCoverage?: (profile: NewDiscoveryProfile) => number;
+  getCoverage?: (bundle: NewRuleBundle) => number;
   onClose: () => void;
-  onSave: (profile: NewDiscoveryProfile) => void;
+  onSave: (bundle: NewRuleBundle) => void;
 }) => {
   const { t } = useTranslation();
   const schema = useMemo(
@@ -129,10 +129,10 @@ export const CreateDiscoveryProfileWizard = ({
     getValues,
     handleSubmit,
     formState: { errors },
-  } = useForm<NewDiscoveryProfile>({
+  } = useForm<NewRuleBundle>({
     resolver: yupResolver(schema),
     mode: "all",
-    defaultValues: initialProfile ?? defaults,
+    defaultValues: initialBundle ?? defaults,
   });
   const name = useWatch({ control, name: "name" }) ?? "";
   const description = useWatch({ control, name: "description" }) ?? "";
@@ -223,15 +223,13 @@ export const CreateDiscoveryProfileWizard = ({
     </Gallery>
   );
 
-  const isEditing = Boolean(initialProfile);
+  const isEditing = Boolean(initialBundle);
   const wizardTitle = t(
-    isEditing
-      ? kind === "bundle"
+    direct
+      ? "discoverers.editDirectRules"
+      : isEditing
         ? "discoverers.editBundle"
-        : "discoveryRules.editDiscoveryProfile"
-      : kind === "bundle"
-        ? "discoverers.createBundle"
-        : "discoveryRules.createProfile"
+        : "discoverers.createBundle"
   );
 
   return (
@@ -241,77 +239,63 @@ export const CreateDiscoveryProfileWizard = ({
         onClose={onClose}
         header={<WizardHeader title={wizardTitle} onClose={onClose} />}
       >
-        <WizardStep
-          id="discovery-profile-details"
-          name={t(
-            kind === "bundle"
-              ? "discoverers.bundleDetails"
-              : "discoveryRules.profileDetails"
-          )}
-          footer={{ isNextDisabled: !nameValid }}
-        >
-          <Form isHorizontal onSubmit={(event) => event.preventDefault()}>
-            <Content>
-              <Title headingLevel="h3" size="xl">
-                {t(
-                  kind === "bundle"
-                    ? "discoverers.bundleDetails"
-                    : "discoveryRules.profileDetails"
-                )}
-              </Title>
-              <Content component="p">
-                {t(
-                  kind === "bundle"
-                    ? "discoverers.bundleDetailsHelp"
-                    : "discoveryRules.profileDetailsHelp"
-                )}
+        {!direct && (
+          <WizardStep
+            id="discovery-bundle-details"
+            name={t("discoverers.bundleDetails")}
+            footer={{ isNextDisabled: !nameValid }}
+          >
+            <Form isHorizontal onSubmit={(event) => event.preventDefault()}>
+              <Content>
+                <Title headingLevel="h3" size="xl">
+                  {t("discoverers.bundleDetails")}
+                </Title>
+                <Content component="p">
+                  {t("discoverers.bundleDetailsHelp")}
+                </Content>
               </Content>
-            </Content>
-            <FormGroup
-              label={t(
-                kind === "bundle"
-                  ? "discoverers.bundleName"
-                  : "discoveryRules.profileName"
-              )}
-              isRequired
-              fieldId="new-discovery-profile-name"
-            >
-              <Controller
-                control={control}
-                name="name"
-                render={({ field }) => (
-                  <TextInput
-                    id="new-discovery-profile-name"
-                    value={field.value}
-                    onChange={(_, value) => field.onChange(value)}
-                    validated={errors.name ? "error" : "default"}
-                  />
-                )}
-              />
-              {errors.name && <Content>{errors.name.message}</Content>}
-            </FormGroup>
-            <FormGroup
-              label={t("discoveryRules.description")}
-              fieldId="new-discovery-profile-description"
-            >
-              <Controller
-                control={control}
-                name="description"
-                render={({ field }) => (
-                  <TextArea
-                    id="new-discovery-profile-description"
-                    value={field.value}
-                    onChange={(_, value) => field.onChange(value)}
-                    validated={errors.description ? "error" : "default"}
-                  />
-                )}
-              />
-            </FormGroup>
-          </Form>
-        </WizardStep>
+              <FormGroup
+                label={t("discoverers.bundleName")}
+                isRequired
+                fieldId="new-discovery-bundle-name"
+              >
+                <Controller
+                  control={control}
+                  name="name"
+                  render={({ field }) => (
+                    <TextInput
+                      id="new-discovery-bundle-name"
+                      value={field.value}
+                      onChange={(_, value) => field.onChange(value)}
+                      validated={errors.name ? "error" : "default"}
+                    />
+                  )}
+                />
+                {errors.name && <Content>{errors.name.message}</Content>}
+              </FormGroup>
+              <FormGroup
+                label={t("discoveryRules.description")}
+                fieldId="new-discovery-bundle-description"
+              >
+                <Controller
+                  control={control}
+                  name="description"
+                  render={({ field }) => (
+                    <TextArea
+                      id="new-discovery-bundle-description"
+                      value={field.value}
+                      onChange={(_, value) => field.onChange(value)}
+                      validated={errors.description ? "error" : "default"}
+                    />
+                  )}
+                />
+              </FormGroup>
+            </Form>
+          </WizardStep>
+        )}
 
         <WizardStep
-          id="discovery-profile-targets"
+          id="discovery-bundle-targets"
           name={t("discoveryRules.discoveryTargets")}
           footer={{ isNextDisabled: selectedCount === 0 }}
         >
@@ -324,11 +308,11 @@ export const CreateDiscoveryProfileWizard = ({
             </Content>
           </Content>
           <Title headingLevel="h4" className="discovery-section-title">
-            {t("discoveryRules.profileRuleSets")}
+            {t("discoverers.ruleSets")}
           </Title>
           {targetCards("setIds", ruleSets, setIds)}
           <Title headingLevel="h4" className="discovery-section-title">
-            {t("discoveryRules.profileRules")}
+            {t("discoverers.rulesTitle")}
           </Title>
           {targetCards("ruleIds", rules, ruleIds)}
           <Title headingLevel="h4" className="discovery-section-title">
@@ -338,7 +322,7 @@ export const CreateDiscoveryProfileWizard = ({
         </WizardStep>
 
         <WizardStep
-          id="discovery-profile-advanced"
+          id="discovery-bundle-advanced"
           name={t("discoveryRules.advancedStep")}
         >
           <Content>
@@ -353,7 +337,7 @@ export const CreateDiscoveryProfileWizard = ({
             </Title>
             <FormGroup
               label={t("discoveryRules.customRulesSource")}
-              fieldId="new-profile-custom-source"
+              fieldId="new-bundle-custom-source"
             >
               <Controller
                 control={control}
@@ -361,15 +345,15 @@ export const CreateDiscoveryProfileWizard = ({
                 render={({ field }) => (
                   <>
                     <Radio
-                      id="new-profile-custom-manual"
-                      name="new-profile-custom-source"
+                      id="new-bundle-custom-manual"
+                      name="new-bundle-custom-source"
                       label={t("discoveryRules.uploadManually")}
                       isChecked={field.value === "manual"}
                       onChange={() => field.onChange("manual")}
                     />
                     <Radio
-                      id="new-profile-custom-repository"
-                      name="new-profile-custom-source"
+                      id="new-bundle-custom-repository"
+                      name="new-bundle-custom-source"
                       label={t("discoveryRules.fromRepository")}
                       isChecked={field.value === "repository"}
                       onChange={() => field.onChange("repository")}
@@ -381,14 +365,14 @@ export const CreateDiscoveryProfileWizard = ({
             {customRulesSource === "manual" ? (
               <FormGroup
                 label={t("discoveryRules.ruleYaml")}
-                fieldId="new-profile-rule-yaml"
+                fieldId="new-bundle-rule-yaml"
               >
                 <Controller
                   control={control}
                   name="customRuleYaml"
                   render={({ field }) => (
                     <TextArea
-                      id="new-profile-rule-yaml"
+                      id="new-bundle-rule-yaml"
                       value={field.value}
                       onChange={(_, value) => field.onChange(value)}
                       rows={5}
@@ -400,14 +384,14 @@ export const CreateDiscoveryProfileWizard = ({
               <>
                 <FormGroup
                   label={t("discoveryRules.sourceRepository")}
-                  fieldId="new-profile-rule-repository"
+                  fieldId="new-bundle-rule-repository"
                 >
                   <Controller
                     control={control}
                     name="customRuleRepository"
                     render={({ field }) => (
                       <TextInput
-                        id="new-profile-rule-repository"
+                        id="new-bundle-rule-repository"
                         value={field.value}
                         onChange={(_, value) => field.onChange(value)}
                       />
@@ -416,14 +400,14 @@ export const CreateDiscoveryProfileWizard = ({
                 </FormGroup>
                 <FormGroup
                   label={t("discoveryRules.branch")}
-                  fieldId="new-profile-rule-branch"
+                  fieldId="new-bundle-rule-branch"
                 >
                   <Controller
                     control={control}
                     name="customRuleBranch"
                     render={({ field }) => (
                       <TextInput
-                        id="new-profile-rule-branch"
+                        id="new-bundle-rule-branch"
                         value={field.value}
                         onChange={(_, value) => field.onChange(value)}
                       />
@@ -437,12 +421,12 @@ export const CreateDiscoveryProfileWizard = ({
             </Title>
             <FormGroup
               label={t("discoveryRules.discoveryLabels")}
-              fieldId="new-profile-discovery-labels"
+              fieldId="new-bundle-discovery-labels"
             >
               {supportedLabels.map((label) => (
                 <Checkbox
                   key={label}
-                  id={`new-profile-label-${label}`}
+                  id={`new-bundle-label-${label}`}
                   label={label}
                   isChecked={labels.includes(label)}
                   onChange={(_event, checked) =>
@@ -461,14 +445,14 @@ export const CreateDiscoveryProfileWizard = ({
               <FormGroup
                 key={fieldName}
                 label={t(`discoveryRules.${label}`)}
-                fieldId={`new-profile-${fieldName}`}
+                fieldId={`new-bundle-${fieldName}`}
               >
                 <Controller
                   control={control}
                   name={fieldName}
                   render={({ field }) => (
                     <TextInput
-                      id={`new-profile-${fieldName}`}
+                      id={`new-bundle-${fieldName}`}
                       value={field.value}
                       onChange={(_, value) => field.onChange(value)}
                       placeholder={t("discoveryRules.commaSeparatedLabels")}
@@ -481,15 +465,11 @@ export const CreateDiscoveryProfileWizard = ({
         </WizardStep>
 
         <WizardStep
-          id="discovery-profile-review"
+          id="discovery-bundle-review"
           name={t("discoveryRules.reviewStep")}
           footer={{
             nextButtonText: t(
-              isEditing
-                ? "actions.save"
-                : kind === "bundle"
-                  ? "discoverers.createBundle"
-                  : "discoveryRules.createProfile"
+              isEditing ? "actions.save" : "discoverers.createBundle"
             ),
             onNext: () => {
               void handleSubmit(onSave)();
@@ -502,28 +482,24 @@ export const CreateDiscoveryProfileWizard = ({
             </Title>
             <Content component="p">
               {t(
-                kind === "bundle"
-                  ? "discoverers.reviewBundleHelp"
-                  : isEditing
-                    ? "discoveryRules.reviewEditProfileHelp"
-                    : "discoveryRules.reviewProfileHelp"
+                direct
+                  ? "discoverers.reviewDirectRulesHelp"
+                  : "discoverers.reviewBundleHelp"
               )}
             </Content>
           </Content>
           <div className="discovery-review-details">
-            <strong>
-              {t(
-                kind === "bundle"
-                  ? "discoverers.bundleName"
-                  : "discoveryRules.profileName"
-              )}
-            </strong>
-            <span>{name}</span>
-            <strong>{t("discoveryRules.description")}</strong>
-            <span>{description || "—"}</span>
-            <strong>{t("discoveryRules.profileRuleSets")}</strong>
+            {!direct && (
+              <>
+                <strong>{t("discoverers.bundleName")}</strong>
+                <span>{name}</span>
+                <strong>{t("discoveryRules.description")}</strong>
+                <span>{description || "—"}</span>
+              </>
+            )}
+            <strong>{t("discoverers.ruleSets")}</strong>
             <span>{setIds.length}</span>
-            <strong>{t("discoveryRules.profileRules")}</strong>
+            <strong>{t("discoverers.rulesTitle")}</strong>
             <span>{selectedRuleCount}</span>
             <strong>{t("discoveryRules.customRules")}</strong>
             <span>{customRuleIds.length}</span>
@@ -552,17 +528,9 @@ export const CreateDiscoveryProfileWizard = ({
           <Alert
             variant="info"
             isInline
-            title={t(
-              kind === "bundle"
-                ? "discoverers.prototypeTitle"
-                : "discoveryRules.prototypeTitle"
-            )}
+            title={t("discoverers.prototypeTitle")}
           >
-            {t(
-              kind === "bundle"
-                ? "discoverers.prototypeBody"
-                : "discoveryRules.prototypeBody"
-            )}
+            {t("discoverers.prototypeBody")}
           </Alert>
         </WizardStep>
       </Wizard>

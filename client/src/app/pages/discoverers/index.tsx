@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import {
   Alert,
   Breadcrumb,
@@ -9,10 +15,18 @@ import {
   ButtonVariant,
   Card,
   CardBody,
+  CardTitle,
   Content,
+  DescriptionList,
+  DescriptionListDescription,
+  DescriptionListGroup,
+  DescriptionListTerm,
   FormSelect,
   FormSelectOption,
   Label,
+  Modal,
+  ModalBody,
+  ModalHeader,
   PageSection,
   SearchInput,
   Switch,
@@ -34,28 +48,37 @@ import {
 import { AdminPaths } from "@app/Paths";
 import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
-import {
-  CustomRule,
-  DiscoveryProfile,
-  Rule,
-  profiles,
-  ruleYaml,
-  seededCustomRules,
-  selectableLabels,
-  sets,
-} from "@app/pages/discovery-rules";
+import { useDiscoveryRulesLayout } from "@app/components/DiscoveryRulesLayout";
 import {
   AddDiscoveryRuleModal,
   NewDiscoveryRule,
-} from "@app/pages/discovery-rules/AddDiscoveryRuleModal";
+} from "@app/pages/discoverers/AddDiscoveryRuleModal";
 import {
-  CreateDiscoveryProfileWizard,
-  NewDiscoveryProfile,
-} from "@app/pages/discovery-rules/CreateDiscoveryProfileWizard";
+  NewRuleBundle,
+  RuleBundleWizard,
+} from "@app/pages/discoverers/RuleBundleWizard";
+import {
+  CustomRule,
+  DiscoveryBundleSeed,
+  Rule,
+  ruleYaml,
+  seedBundles,
+  seededCustomRules,
+  selectableLabels,
+  sets,
+} from "@app/pages/discoverers/data";
 
-import "../discovery-rules/styles.css";
+import { BundleLabels } from "./BundleLabels";
+import { BundleRuleSets, customRuleSetId } from "./BundleRuleSets";
 
-type Bundle = DiscoveryProfile & { enabled: boolean; builtIn: boolean };
+import "./styles.css";
+
+type Bundle = DiscoveryBundleSeed & {
+  enabled: boolean;
+  builtIn: boolean;
+  createdAt?: string;
+  customRuleIds?: string[];
+};
 type BundleRules = Record<string, CustomRule[]>;
 
 const readState = <T,>(key: string, fallback: T): T => {
@@ -88,23 +111,17 @@ const initialBundles = (
           }
         : bundle
     );
-  const legacy = readState<DiscoveryProfile[]>("discovery-profiles", profiles);
-  const seededBundle =
-    legacy.find((profile) => profile.id === "java-default") ?? profiles[0];
-  return [
-    seededBundle,
-    ...legacy.filter((profile) => profile.id !== "java-default"),
-  ].map((profile) => ({
-    ...profile,
-    name: profile.id === "java-default" ? builtInName : profile.name,
+  return seedBundles.map((seed) => ({
+    ...seed,
+    name: seed.id === "java-default" ? builtInName : seed.name,
     description:
-      profile.id === "java-default" ? builtInDescription : profile.description,
-    builtIn: profile.id === "java-default",
-    enabled: profile.id === "java-default",
+      seed.id === "java-default" ? builtInDescription : seed.description,
+    builtIn: seed.id === "java-default",
+    enabled: seed.id === "java-default",
   }));
 };
 
-const selectedStandardRules = (bundle: Bundle): Rule[] =>
+const selectedStandardRules = (bundle: DiscoveryBundleSeed): Rule[] =>
   sets.flatMap((set) =>
     set.rules.filter((rule) =>
       bundle.ruleIds !== undefined
@@ -143,30 +160,112 @@ const effectiveRuleIds = (
       : []
   );
 
+const directConfigId = "technology";
+const directCustomRules = Array.from(
+  new Map(
+    seedBundles
+      .flatMap((seed) => seededCustomRules[seed.id] ?? [])
+      .map((rule) => [rule.id, rule])
+  ).values()
+);
+const directSeed = {
+  id: directConfigId,
+  description: "",
+  source: "Seeded",
+  builtIn: false,
+  enabled: true,
+  setIds: [...new Set(seedBundles.flatMap((seed) => seed.setIds))],
+  ruleIds: [
+    ...new Set(
+      seedBundles.flatMap((seed) =>
+        selectedStandardRules(seed).map((rule) => rule.id)
+      )
+    ),
+  ],
+  labels: [
+    ...new Set(seedBundles.flatMap((seed) => seed.labels ?? selectableLabels)),
+  ],
+} satisfies Omit<Bundle, "name">;
+
 export const Discoverers = () => {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
+  const { layout } = useDiscoveryRulesLayout();
   const { pathname } = useLocation();
   const { bundleId } = useParams<{ bundleId: string }>();
+  const direct = layout === "direct";
+
+  if (
+    direct &&
+    (bundleId || pathname.replace(/\/+$/, "") === AdminPaths.ruleBundles)
+  ) {
+    return <Navigate to={AdminPaths.technologyDiscovery} replace />;
+  }
+
+  return <DiscoverersContent key={layout} direct={direct} />;
+};
+
+const DiscoverersContent = ({ direct }: { direct: boolean }) => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const pathname = location.pathname.replace(/\/+$/, "");
+  const { bundleId } = useParams<{ bundleId: string }>();
   const canEdit = useHasSomeScopes(["settings:put"]);
+  const bundlesKey = direct
+    ? "discoverer-direct-config-v1"
+    : "discoverer-bundles-v2";
+  const rulesKey = direct
+    ? "discoverer-direct-custom-rules-v1"
+    : "discoverer-custom-rules-v3";
+  const enabledKey = direct
+    ? "discoverer-direct-enabled-v1"
+    : "discoverer-technology-enabled-v2";
   const [bundles, setBundles] = useState<Bundle[]>(() =>
-    initialBundles(
-      t("discoverers.builtInBundleName", {
-        defaultValue: "Built-in discovery rules",
-      }),
-      t("discoverers.builtInBundleDescription", {
-        defaultValue: "Seeded technology discovery rules and label selections.",
-      })
-    )
+    direct
+      ? readState<Bundle[]>(bundlesKey, [
+          { ...directSeed, name: t("discoverers.technologyDiscovery") },
+        ])
+      : initialBundles(
+          t("discoverers.builtInBundleName", {
+            defaultValue: "Built-in discovery rules",
+          }),
+          t("discoverers.builtInBundleDescription", {
+            defaultValue:
+              "Seeded technology discovery rules and label selections.",
+          })
+        )
   );
-  const [customRules, setCustomRules] = useState<BundleRules>(() =>
-    readState(
-      "discoverer-custom-rules-v2",
-      readState("discovery-custom-rules", seededCustomRules)
-    )
+  const [customRuleCatalog, setCustomRules] = useState<BundleRules>(() =>
+    direct
+      ? readState<BundleRules>(rulesKey, {
+          [directConfigId]: directCustomRules,
+        })
+      : readState(
+          rulesKey,
+          (() => {
+            const existing = readState<BundleRules>(
+              "discoverer-custom-rules-v2",
+              seededCustomRules
+            );
+            const uploaded = seededCustomRules["java-default"].filter(
+              (rule) => rule.source === "Uploaded YAML"
+            );
+            return {
+              ...existing,
+              "java-default": [
+                ...(existing["java-default"] ?? []),
+                ...uploaded.filter(
+                  (rule) =>
+                    !(existing["java-default"] ?? []).some(
+                      (item) => item.id === rule.id
+                    )
+                ),
+              ],
+            };
+          })()
+        )
   );
   const [technologyEnabled, setTechnologyEnabled] = useState(() =>
-    readState("discoverer-technology-enabled-v2", true)
+    readState(enabledKey, true)
   );
   const [wizardMode, setWizardMode] = useState<"create" | "edit" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -178,19 +277,29 @@ export const Discoverers = () => {
   const [source, setSource] = useState("all");
   const [notice, setNotice] = useState("");
 
-  const bundle = bundles.find((item) => item.id === bundleId);
+  const isOverview = pathname === AdminPaths.discoverers;
+  const detailId = direct && !isOverview ? directConfigId : bundleId;
+  const bundle = bundles.find((item) => item.id === detailId);
+  const directRuleIds = direct ? bundles[0]?.customRuleIds : undefined;
+  const customRules = directRuleIds
+    ? {
+        [directConfigId]: (customRuleCatalog[directConfigId] ?? []).filter(
+          (rule) => directRuleIds.includes(rule.id)
+        ),
+      }
+    : customRuleCatalog;
   const editingBundle = bundles.find((item) => item.id === editingId);
   const deletingBundle = bundles.find((item) => item.id === deleteId);
   const customOptions = useMemo(
     () =>
       Array.from(
         new Map(
-          Object.values(customRules)
+          Object.values(customRuleCatalog)
             .flat()
             .map((rule) => [rule.id, rule])
         ).values()
       ),
-    [customRules]
+    [customRuleCatalog]
   );
   const effectiveIds = effectiveRuleIds(
     bundles,
@@ -206,25 +315,19 @@ export const Discoverers = () => {
   );
 
   useEffect(() => {
-    window.sessionStorage.setItem(
-      "discoverer-bundles-v2",
-      JSON.stringify(bundles)
-    );
-  }, [bundles]);
+    window.sessionStorage.setItem(bundlesKey, JSON.stringify(bundles));
+  }, [bundles, bundlesKey]);
+  useEffect(() => {
+    window.sessionStorage.setItem(rulesKey, JSON.stringify(customRuleCatalog));
+  }, [customRuleCatalog, rulesKey]);
   useEffect(() => {
     window.sessionStorage.setItem(
-      "discoverer-custom-rules-v2",
-      JSON.stringify(customRules)
-    );
-  }, [customRules]);
-  useEffect(() => {
-    window.sessionStorage.setItem(
-      "discoverer-technology-enabled-v2",
+      enabledKey,
       JSON.stringify(technologyEnabled)
     );
-  }, [technologyEnabled]);
+  }, [enabledKey, technologyEnabled]);
 
-  const saveBundle = (values: NewDiscoveryProfile) => {
+  const saveBundle = (values: NewRuleBundle) => {
     const nextNumber =
       Math.max(
         0,
@@ -244,34 +347,53 @@ export const Discoverers = () => {
       builtIn: editingBundle?.builtIn ?? false,
       enabled: editingBundle?.enabled ?? true,
       draft: values,
+      ...(direct && { customRuleIds: values.customRuleIds }),
+      createdAt: editingBundle
+        ? editingBundle.createdAt
+        : new Date().toISOString(),
     };
     setBundles((current) =>
       editingBundle
         ? current.map((item) => (item.id === id ? updated : item))
         : [...current, updated]
     );
-    setCustomRules((current) => ({
-      ...current,
-      [id]: customOptions.filter((rule) =>
-        values.customRuleIds.includes(rule.id)
-      ),
-    }));
+    if (!direct) {
+      setCustomRules((current) => ({
+        ...current,
+        [id]: customOptions.filter((rule) =>
+          values.customRuleIds.includes(rule.id)
+        ),
+      }));
+    }
     setWizardMode(null);
     setEditingId(null);
     setNotice(
       t(
-        editingBundle
-          ? "discoverers.bundleUpdated"
-          : "discoverers.bundleCreated"
+        direct
+          ? "discoverers.directRulesUpdated"
+          : editingBundle
+            ? "discoverers.bundleUpdated"
+            : "discoverers.bundleCreated"
       )
     );
-    navigate(`${AdminPaths.technologyDiscovery}/bundles/${id}`);
+    if (!direct) navigate(`${AdminPaths.technologyDiscovery}/bundles/${id}`);
   };
 
   const addCustomRule = (values: NewDiscoveryRule) => {
     if (!bundle) return;
+    const baseId = values.name.trim().toLowerCase().replace(/\s+/g, "-");
+    let id = baseId;
+    if (direct) {
+      const existingIds = new Set([
+        ...sets.flatMap((set) => set.rules.map((rule) => rule.id)),
+        ...(customRuleCatalog[bundle.id] ?? []).map((rule) => rule.id),
+      ]);
+      for (let suffix = 2; existingIds.has(id); suffix++) {
+        id = `${baseId}-${suffix}`;
+      }
+    }
     const rule: CustomRule = {
-      id: values.name.trim().toLowerCase().replace(/\s+/g, "-"),
+      id,
       description: values.description || values.name,
       labels: ["discovery=technology"],
       method: values.source === "manual" ? "YAML rule" : "Repository",
@@ -292,10 +414,26 @@ export const Discoverers = () => {
       ...current,
       [bundle.id]: [...(current[bundle.id] ?? []), rule],
     }));
-    setNotice(t("discoverers.ruleAdded"));
+    if (direct && bundle.customRuleIds) {
+      setBundles((current) =>
+        current.map((item) =>
+          item.id === bundle.id
+            ? {
+                ...item,
+                customRuleIds: [
+                  ...new Set([...(item.customRuleIds ?? []), rule.id]),
+                ],
+              }
+            : item
+        )
+      );
+    }
+    setNotice(
+      t(direct ? "discoverers.directRuleAdded" : "discoverers.ruleAdded")
+    );
   };
 
-  const proposedCoverage = (values: NewDiscoveryProfile) => {
+  const proposedCoverage = (values: NewRuleBundle) => {
     const id = editingBundle?.id ?? "preview-bundle";
     const candidate: Bundle = {
       id,
@@ -333,11 +471,20 @@ export const Discoverers = () => {
     setWizardMode("edit");
   };
 
-  const heading = bundle
-    ? bundle.name
-    : bundleId
-      ? t("discoverers.bundleNotFound")
-      : t("discoverers.technologyDiscovery");
+  const technologyDescription = t(
+    direct
+      ? "discoverers.directTechnologyDescription"
+      : "discoverers.technologyDescription"
+  );
+  const heading = direct
+    ? t("discoverers.technologyDiscovery")
+    : bundle
+      ? bundle.name
+      : bundleId
+        ? t("discoverers.bundleNotFound")
+        : pathname === AdminPaths.ruleBundles
+          ? t("discoverers.ruleBundles")
+          : t("discoverers.technologyDiscovery");
 
   return (
     <PageSection hasBodyWrapper={false} className="discovery-rules-page">
@@ -351,13 +498,14 @@ export const Discoverers = () => {
                 </Link>
               </BreadcrumbItem>
               <BreadcrumbItem>
-                <Link to={AdminPaths.technologyDiscovery}>
-                  {t("discoverers.technologyDiscovery")}
+                <Link to={AdminPaths.ruleBundles}>
+                  {t("discoverers.ruleBundles")}
                 </Link>
               </BreadcrumbItem>
               <BreadcrumbItem isActive>{heading}</BreadcrumbItem>
             </Breadcrumb>
-          ) : pathname === AdminPaths.technologyDiscovery ? (
+          ) : pathname === AdminPaths.technologyDiscovery ||
+            pathname === AdminPaths.ruleBundles ? (
             <Breadcrumb>
               <BreadcrumbItem>
                 <Link to={AdminPaths.discoverers}>
@@ -365,27 +513,48 @@ export const Discoverers = () => {
                 </Link>
               </BreadcrumbItem>
               <BreadcrumbItem isActive>
-                {t("discoverers.technologyDiscovery")}
+                {pathname === AdminPaths.ruleBundles
+                  ? t("discoverers.ruleBundles")
+                  : t("discoverers.technologyDiscovery")}
               </BreadcrumbItem>
             </Breadcrumb>
           ) : null}
-          <Title headingLevel="h1">
-            {pathname === AdminPaths.discoverers
-              ? t("discoverers.title")
-              : heading}
-          </Title>
-          {pathname === AdminPaths.technologyDiscovery && (
+          <div className="discovery-heading discovery-title-row">
+            <Title headingLevel="h1">
+              {pathname === AdminPaths.discoverers
+                ? t("discoverers.title")
+                : heading}
+            </Title>
+            {bundle && canEdit && (
+              <div className="discovery-heading-actions">
+                <Button onClick={() => startEdit(bundle.id)}>
+                  {t(
+                    direct
+                      ? "discoverers.editDirectRules"
+                      : "discoverers.editBundle"
+                  )}
+                </Button>
+                <Button
+                  variant={ButtonVariant.secondary}
+                  onClick={() => setAddRuleOpen(true)}
+                >
+                  {t("discoverers.addCustomRule")}
+                </Button>
+              </div>
+            )}
+          </div>
+          {bundle && !direct && (
             <Content component="p">
-              {t("discoverers.technologyDescription")}
+              {bundle.description}{" "}
+              {bundle.builtIn
+                ? t("discoverers.builtInExplanation")
+                : t("discoverers.customExplanation")}
             </Content>
           )}
+          {pathname === AdminPaths.technologyDiscovery && (
+            <Content component="p">{technologyDescription}</Content>
+          )}
         </div>
-        <Switch
-          id="discoverers-experience-switch"
-          label={t("discoverers.newExperienceSwitch")}
-          isChecked
-          onChange={() => navigate(AdminPaths.discoveryRules)}
-        />
       </div>
       <Alert variant="info" isInline title={t("discoverers.prototypeTitle")}>
         {t("discoverers.prototypeBody")}
@@ -400,7 +569,9 @@ export const Discoverers = () => {
                 <Tr>
                   <Th width={20}>{t("discoverers.discoverer")}</Th>
                   <Th width={40}>{t("discoverers.description")}</Th>
-                  <Th width={15}>{t("discoverers.ruleBundles")}</Th>
+                  {!direct && (
+                    <Th width={15}>{t("discoverers.ruleBundles")}</Th>
+                  )}
                   <Th width={15}>{t("discoverers.effectiveRulesLabel")}</Th>
                   <Th width={10}>{t("discoverers.enabled")}</Th>
                 </Tr>
@@ -412,7 +583,7 @@ export const Discoverers = () => {
                     {t("discoverers.languageDescription")}{" "}
                     {t("discoverers.languageNoRules")}
                   </Td>
-                  <Td>—</Td>
+                  {!direct && <Td>—</Td>}
                   <Td>—</Td>
                   <Td>
                     <Switch
@@ -432,8 +603,8 @@ export const Discoverers = () => {
                       {t("discoverers.technologyDiscovery")}
                     </Button>
                   </Td>
-                  <Td>{t("discoverers.technologyDescription")}</Td>
-                  <Td>{bundles.length}</Td>
+                  <Td>{technologyDescription}</Td>
+                  {!direct && <Td>{bundles.length}</Td>}
                   <Td>{effectiveIds.size}</Td>
                   <Td>
                     <Switch
@@ -451,11 +622,11 @@ export const Discoverers = () => {
             </Table>
           </CardBody>
         </Card>
-      ) : !bundleId ? (
+      ) : !detailId ? (
         <>
           <Card>
             <CardBody>
-              <div className="discovery-heading">
+              <div className="discovery-heading discovery-bundle-heading">
                 <div>
                   <Title headingLevel="h2">
                     {t("discoverers.ruleBundles")}
@@ -546,7 +717,12 @@ export const Discoverers = () => {
                           ? t("discoverers.builtIn")
                           : t("discoverers.custom")}
                       </Td>
-                      <Td>{item.setIds.length}</Td>
+                      <Td>
+                        {item.setIds.length +
+                          new Set(
+                            (customRules[item.id] ?? []).map(customRuleSetId)
+                          ).size}
+                      </Td>
                       <Td>{includedRules(item, customRules).length}</Td>
                       <Td>
                         {canEdit ? (
@@ -596,195 +772,109 @@ export const Discoverers = () => {
       ) : bundle ? (
         <>
           <Card>
+            <CardTitle>
+              {t(
+                direct
+                  ? "discoverers.directDetails"
+                  : "discoverers.bundleDetails"
+              )}
+            </CardTitle>
             <CardBody>
-              <div className="discovery-heading">
-                <div>
-                  <Content>{bundle.description}</Content>
-                  <Content>
-                    {bundle.builtIn
-                      ? t("discoverers.builtInExplanation")
-                      : t("discoverers.customExplanation")}
-                  </Content>
-                </div>
-                {canEdit && (
-                  <Button onClick={() => startEdit(bundle.id)}>
-                    {t("discoverers.editBundle")}
-                  </Button>
+              <DescriptionList columnModifier={{ default: "1Col", md: "2Col" }}>
+                {!direct && (
+                  <DescriptionListGroup>
+                    <DescriptionListTerm>
+                      {t("discoverers.createdDate")}
+                    </DescriptionListTerm>
+                    <DescriptionListDescription>
+                      {bundle.createdAt ||
+                      seedBundles.some((item) => item.id === bundle.id)
+                        ? new Date(
+                            bundle.createdAt ?? "2026-11-17T10:00:00Z"
+                          ).toLocaleDateString(undefined, {
+                            year: "numeric",
+                            month: "long",
+                            day: "numeric",
+                          })
+                        : t("discoverers.dateUnavailable")}
+                    </DescriptionListDescription>
+                  </DescriptionListGroup>
                 )}
-              </div>
-              <div className="discovery-summary">
-                <div>
-                  <strong>
-                    {technologyEnabled && bundle.enabled
-                      ? includedRules(bundle, customRules).length
-                      : 0}
-                  </strong>
-                  <span>{t("discoverers.effectiveRulesLabel")}</span>
-                </div>
-                <div>
-                  <strong>{bundle.setIds.length}</strong>
-                  <span>{t("discoverers.ruleSets")}</span>
-                </div>
-                <div>
-                  <strong>
-                    {bundle.labels?.length ?? selectableLabels.length}
-                  </strong>
-                  <span>{t("discoverers.labels")}</span>
-                </div>
-              </div>
-              {!technologyEnabled && (
-                <Alert
-                  variant="info"
-                  isInline
-                  title={t("discoverers.technologyOffExplanation")}
-                />
-              )}
-              {technologyEnabled && !bundle.enabled && (
-                <Alert
-                  variant="info"
-                  isInline
-                  title={t("discoverers.bundleOffExplanation")}
-                />
-              )}
-              {bundle.draft?.customRuleRepository && (
-                <Content>
-                  {t("discoverers.sourceReference")}:{" "}
-                  {bundle.draft.customRuleRepository}
-                  {bundle.draft.customRuleBranch
-                    ? ` (${bundle.draft.customRuleBranch})`
-                    : ""}
-                </Content>
-              )}
-              {bundle.draft?.customRuleYaml && (
-                <Content>{t("discoverers.uploadedSourceReference")}</Content>
-              )}
-              <Content>{t("discoverers.sourceReferenceHelp")}</Content>
-              <Content>{t("discoverers.legacyLabelHelp")}</Content>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>
+                    {t("discoverers.numberOfRuleSets")}
+                  </DescriptionListTerm>
+                  <DescriptionListDescription>
+                    {(direct
+                      ? sets.filter((set) =>
+                          selectedStandardRules(bundle).some((rule) =>
+                            set.rules.includes(rule)
+                          )
+                        ).length
+                      : bundle.setIds.length) +
+                      new Set(
+                        (customRules[bundle.id] ?? []).map(customRuleSetId)
+                      ).size}
+                  </DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <DescriptionListTerm>
+                    {t("discoverers.numberOfRules")}
+                  </DescriptionListTerm>
+                  <DescriptionListDescription>
+                    {direct
+                      ? selectedRules(bundle, customRules).length
+                      : selectedStandardRules(bundle).length +
+                        (customRules[bundle.id] ?? []).length}
+                  </DescriptionListDescription>
+                </DescriptionListGroup>
+                <DescriptionListGroup>
+                  <BundleLabels
+                    key={bundle.id}
+                    labels={bundle.labels ?? selectableLabels}
+                    canEdit={canEdit}
+                    direct={direct}
+                    onSave={(labels) => {
+                      setBundles((current) =>
+                        current.map((item) =>
+                          item.id === bundle.id ? { ...item, labels } : item
+                        )
+                      );
+                      setNotice(
+                        t(
+                          direct
+                            ? "discoverers.directLabelsSaved"
+                            : "discoverers.labelsSaved"
+                        )
+                      );
+                    }}
+                  />
+                </DescriptionListGroup>
+              </DescriptionList>
             </CardBody>
           </Card>
           <Card>
             <CardBody>
-              <Title headingLevel="h2">{t("discoverers.ruleSets")}</Title>
-              <Table aria-label={t("discoverers.ruleSets")} variant="compact">
-                <Thead>
-                  <Tr>
-                    <Th>{t("discoverers.ruleSet")}</Th>
-                    <Th>{t("discoverers.description")}</Th>
-                    <Th>{t("discoverers.language")}</Th>
-                    <Th>{t("discoverers.rules")}</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {sets
-                    .filter((set) => bundle.setIds.includes(set.id))
-                    .map((set) => (
-                      <Tr key={set.id}>
-                        <Td>{set.name}</Td>
-                        <Td>{set.description}</Td>
-                        <Td>{set.language}</Td>
-                        <Td>{set.rules.length}</Td>
-                      </Tr>
-                    ))}
-                </Tbody>
-              </Table>
-              <Title headingLevel="h2" className="discovery-section-title">
-                {t("discoverers.rules")}
-              </Title>
-              <Table aria-label={t("discoverers.rules")} variant="compact">
-                <Thead>
-                  <Tr>
-                    <Th>ID</Th>
-                    <Th>{t("discoverers.description")}</Th>
-                    <Th>{t("discoverers.outcome")}</Th>
-                    <Th>{t("discoverers.status")}</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {selectedStandardRules(bundle).map((rule) => (
-                    <Tr key={rule.id}>
-                      <Td>
-                        <Button
-                          variant="link"
-                          onClick={() => {
-                            setSelectedRule(rule);
-                            setShowYaml(false);
-                          }}
-                        >
-                          {rule.id}
-                        </Button>
-                      </Td>
-                      <Td>{rule.description}</Td>
-                      <Td>{rule.outcomeType}</Td>
-                      <Td>
-                        {!technologyEnabled
-                          ? t("discoverers.excludedTechnology")
-                          : !bundle.enabled
-                            ? t("discoverers.excludedBundle")
-                            : includedRules(bundle, customRules).some(
-                                  (item) => item.id === rule.id
-                                )
-                              ? t("discoverers.included")
-                              : t("discoverers.excludedLabels")}
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-              <div className="discovery-heading discovery-section-title">
-                <Title headingLevel="h2">{t("discoverers.customRules")}</Title>
-                {canEdit && (
-                  <Button onClick={() => setAddRuleOpen(true)}>
-                    {t("discoveryRules.addRule")}
-                  </Button>
-                )}
-              </div>
-              <Table
-                aria-label={t("discoverers.customRules")}
-                variant="compact"
-              >
-                <Thead>
-                  <Tr>
-                    <Th>ID</Th>
-                    <Th>{t("discoverers.description")}</Th>
-                    <Th>{t("discoverers.source")}</Th>
-                    <Th>{t("discoverers.sourceReference")}</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {(customRules[bundle.id] ?? []).map((rule) => (
-                    <Tr key={rule.id}>
-                      <Td>
-                        <Button
-                          variant="link"
-                          onClick={() => {
-                            setSelectedRule(rule);
-                            setShowYaml(false);
-                          }}
-                        >
-                          {rule.id}
-                        </Button>
-                      </Td>
-                      <Td>{rule.description}</Td>
-                      <Td>{rule.source}</Td>
-                      <Td>{rule.repository ?? "—"}</Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-              {(customRules[bundle.id] ?? []).length === 0 && (
-                <Content>{t("discoverers.noCustomRules")}</Content>
-              )}
+              <Title headingLevel="h2">{t("discoverers.ruleSetsTitle")}</Title>
+              <BundleRuleSets
+                rules={selectedStandardRules(bundle)}
+                customRules={customRules[bundle.id] ?? []}
+                onSelect={(rule) => {
+                  setSelectedRule(rule);
+                  setShowYaml(false);
+                }}
+              />
             </CardBody>
           </Card>
           {selectedRule && (
-            <Card>
-              <CardBody>
-                <div className="discovery-heading">
-                  <Title headingLevel="h2">{selectedRule.id}</Title>
-                  <Button variant="link" onClick={() => setSelectedRule(null)}>
-                    {t("actions.close")}
-                  </Button>
-                </div>
+            <Modal
+              isOpen
+              variant="large"
+              aria-label={selectedRule.id}
+              onClose={() => setSelectedRule(null)}
+            >
+              <ModalHeader title={selectedRule.id} />
+              <ModalBody>
                 <Content>{selectedRule.description}</Content>
                 <dl className="discovery-details">
                   <dt>{t("discoverers.matchingMethod")}</dt>
@@ -813,8 +903,8 @@ export const Discoverers = () => {
                 {showYaml && (
                   <pre className="discovery-yaml">{ruleYaml(selectedRule)}</pre>
                 )}
-              </CardBody>
-            </Card>
+              </ModalBody>
+            </Modal>
           )}
         </>
       ) : (
@@ -861,8 +951,8 @@ export const Discoverers = () => {
         }}
       />
       {wizardMode && (
-        <CreateDiscoveryProfileWizard
-          kind="bundle"
+        <RuleBundleWizard
+          direct={direct}
           existingNames={bundles
             .filter((item) => item.id !== editingId)
             .map((item) => item.name)}
@@ -887,10 +977,12 @@ export const Discoverers = () => {
             description: rule.description,
             detail: rule.repository ?? rule.source,
           }))}
-          supportedLabels={selectableLabels}
+          supportedLabels={[
+            ...new Set([...selectableLabels, ...(editingBundle?.labels ?? [])]),
+          ]}
           currentCoverage={effectiveIds.size}
           getCoverage={proposedCoverage}
-          initialProfile={
+          initialBundle={
             editingBundle
               ? {
                   name: editingBundle.name,

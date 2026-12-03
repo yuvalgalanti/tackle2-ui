@@ -25,8 +25,22 @@
 .discovery-heading h1 {
   margin-bottom: 8px;
 }
+.discovery-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+}
+.discovery-bundle-heading {
+  margin-block-end: var(--pf-t--global--spacer--md);
+}
 .discovery-section-title {
   margin-block-start: 24px;
+}
+.discovery-bundle-detail-table {
+  table-layout: fixed;
+}
+.discovery-bundle-detail-table td {
+  overflow-wrap: anywhere;
 }
 .discovery-summary {
   display: flex;
@@ -110,4 +124,33 @@
     grid-template-columns: 1fr;
     gap: 4px;
   }
+}
+
+.discovery-rules-page .discovery-child-rule {
+  padding-inline-start: var(--pf-t--global--spacer--xl);
+}
+
+.discovery-rules-page > .discovery-heading > div {
+  width: 100%;
+}
+.discovery-title-row {
+  margin-block-end: var(--pf-t--global--spacer--sm);
+  flex-wrap: wrap;
+}
+.discovery-title-row h1 {
+  margin-bottom: 0;
+}
+
+.discovery-labels-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.discovery-labels-editor {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--small);
 }

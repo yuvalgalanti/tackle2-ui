@@ -79,6 +79,7 @@ export const AdminPaths = {
   general: "/general",
   discoverers: "/discoverers",
   technologyDiscovery: "/discoverers/technology",
+  ruleBundles: "/discoverers/rule-bundles",
   discoveryBundle: "/discoverers/technology/bundles/:bundleId",
   discoveryRules: "/discovery-rules",
   discoveryRuleProfile: "/discovery-rules/:profileId",

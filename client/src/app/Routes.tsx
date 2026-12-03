@@ -1,9 +1,16 @@
 import { type ComponentType, Suspense, lazy } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 
 import {
   AdminPathValues,
+  AdminPaths,
   DevPathValues,
   DevtoolPathValues,
   DevtoolPaths,
@@ -45,7 +52,6 @@ const Identities = lazy(() => import("./pages/identities"));
 const Proxies = lazy(() => import("./pages/proxies"));
 const MigrationTargets = lazy(() => import("./pages/migration-targets"));
 const General = lazy(() => import("./pages/general"));
-const DiscoveryRules = lazy(() => import("./pages/discovery-rules"));
 const Discoverers = lazy(() => import("./pages/discoverers"));
 const MigrationWaves = lazy(() => import("./pages/migration-waves"));
 const Jira = lazy(() => import("./pages/external/jira"));
@@ -113,6 +119,20 @@ export interface IRoute<T extends string = string> {
   path: T | `${T}/*`;
   comp: ComponentType;
 }
+
+const DiscoveryRulesRedirect = () => {
+  const { profileId } = useParams<{ profileId: string }>();
+  return (
+    <Navigate
+      to={
+        profileId
+          ? `${AdminPaths.technologyDiscovery}/bundles/${profileId}`
+          : AdminPaths.ruleBundles
+      }
+      replace
+    />
+  );
+};
 
 export const migrationRoutes: IRoute<DevPathValues>[] = [
   { path: Paths.applicationsImportsDetails, comp: ImportDetails },
@@ -185,9 +205,10 @@ export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: General, path: Paths.general },
   { comp: Discoverers, path: Paths.discoverers },
   { comp: Discoverers, path: Paths.technologyDiscovery },
+  { comp: Discoverers, path: Paths.ruleBundles },
   { comp: Discoverers, path: Paths.discoveryBundle },
-  { comp: DiscoveryRules, path: Paths.discoveryRules },
-  { comp: DiscoveryRules, path: Paths.discoveryRuleProfile },
+  { comp: DiscoveryRulesRedirect, path: Paths.discoveryRules },
+  { comp: DiscoveryRulesRedirect, path: Paths.discoveryRuleProfile },
   { comp: Identities, path: Paths.identities },
   { comp: RepositoriesGit, path: Paths.repositoriesGit },
   { comp: RepositoriesSvn, path: Paths.repositoriesSvn },
@@ -247,6 +268,7 @@ export const AppRoutes = () => {
                     path === Paths.discoveryRuleProfile ||
                     path === Paths.discoverers ||
                     path === Paths.technologyDiscovery ||
+                    path === Paths.ruleBundles ||
                     path === Paths.discoveryBundle
                       ? ["rulesets:get"]
                       : adminViewScopes
