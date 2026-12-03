@@ -1,16 +1,19 @@
 import * as React from "react";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, HashRouter } from "react-router-dom";
 
 import { AppRoutes } from "./Routes";
 import { NotificationsProvider } from "./components/NotificationsContext";
 import { TaskManagerProvider } from "./components/task-manager/TaskManagerContext";
+import { ENV } from "./env";
 import { DefaultLayout } from "./layout";
 
 import "./app.css";
 
+const Router = ENV.MOCK === "pages" ? HashRouter : BrowserRouter;
+
 const App: React.FC = () => {
   return (
-    <BrowserRouter>
+    <Router>
       <NotificationsProvider>
         <TaskManagerProvider>
           <DefaultLayout>
@@ -18,7 +21,7 @@ const App: React.FC = () => {
           </DefaultLayout>
         </TaskManagerProvider>
       </NotificationsProvider>
-    </BrowserRouter>
+    </Router>
   );
 };
 

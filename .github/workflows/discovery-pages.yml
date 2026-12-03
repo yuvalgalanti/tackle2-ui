@@ -1,0 +1,40 @@
+name: Publish discovery prototype
+on:
+  push:
+    branches: [discoverers-prototype]
+  workflow_dispatch:
+
+concurrency:
+  group: discovery-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm run build -w common
+      - run: npm run test -w client -- --runInBand discovery-layout.test.tsx
+      - run: npm run build:pages -w client
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: client/dist/pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -6,6 +6,7 @@ i18n
   .use(Backend)
   .use(initReactI18next)
   .init({
+    backend: { loadPath: "locales/{{lng}}/{{ns}}.json" },
     lng: "en",
     fallbackLng: "en",
     debug: false,

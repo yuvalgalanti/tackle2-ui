@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 
 import App from "@app/App";
 import { AuthProvider } from "@app/auth";
+import { ENV } from "@app/env";
 
 import "@app/dayjs";
 import "@app/i18n";
@@ -28,7 +29,21 @@ const renderApp = () => {
   );
 };
 
-if (process.env.NODE_ENV === "development") {
+if (ENV.MOCK === "pages") {
+  if (!window.location.hash || window.location.hash === "#/") {
+    window.history.replaceState(null, "", "#/discoverers");
+  }
+  import("./mocks/pages")
+    .then(async ({ startPagesMocks }) => {
+      await startPagesMocks();
+      renderApp();
+    })
+    .catch((error) => {
+      console.error(error);
+      document.getElementById("root")!.textContent =
+        "The prototype could not load its sample data. Refresh to try again.";
+    });
+} else if (process.env.NODE_ENV === "development") {
   import("./mocks/browser").then((browserMocks) => {
     if (browserMocks.config.enabled) {
       browserMocks.worker.start();

@@ -17,6 +17,9 @@ const config = merge(commonRspackConfiguration, {
   mode: "production",
   devtool: "nosources-source-map",
   output: {
+    ...(process.env.PAGES_BUILD === "true" && {
+      path: pathTo("../dist/pages"),
+    }),
     filename: "[name].[contenthash:8].min.js",
     chunkFilename: "js/[name].[chunkhash:8].min.js",
     assetModuleFilename: "assets/[name].[contenthash:8][ext]",
