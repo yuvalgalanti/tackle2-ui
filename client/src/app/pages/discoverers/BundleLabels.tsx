@@ -1,67 +1,51 @@
 import { useState } from "react";
-import { yupResolver } from "@hookform/resolvers/yup";
-import { Controller, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import * as yup from "yup";
 import {
   Button,
   DescriptionListDescription,
   DescriptionListTerm,
   Form,
-  FormGroup,
-  Label,
-  LabelGroup,
   Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
-  TextInput,
 } from "@patternfly/react-core";
 import { PencilAltIcon } from "@patternfly/react-icons";
 
-const schema = yup.object({
-  labels: yup.array().of(yup.string().defined()).defined(),
-  input: yup.string().defined(),
-});
-export const BundleLabels = ({
+import { MetadataLabels, type SetGroup } from "./BundleRuleSets";
+import { DiscoveryLabelFields } from "./DiscoveryLabelFields";
+import { selectableLabels } from "./data";
+export function BundleLabels({
   labels,
+  excluded,
+  groups,
   canEdit,
-  direct = false,
   onSave,
 }: {
   labels: string[];
+  excluded: string[];
+  groups: SetGroup[];
   canEdit: boolean;
   direct?: boolean;
-  onSave: (labels: string[]) => void;
-}) => {
+  onSave: (labels: string[], excluded: string[]) => void;
+}) {
   const { t } = useTranslation();
-  const [isOpen, setOpen] = useState(false);
-  const { control, reset, setValue, getValues, handleSubmit } = useForm({
-    resolver: yupResolver(schema),
-    defaultValues: { labels, input: "" },
-  });
-  const draft = useWatch({ control, name: "labels" });
-  const addLabel = () => {
-    const value = getValues("input").trim();
-    if (value)
-      setValue("labels", [...new Set([...getValues("labels"), value])]);
-    setValue("input", "");
-  };
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [omit, setOmit] = useState<string[]>([]);
   return (
     <>
       <DescriptionListTerm>
         <div className="discovery-labels-heading">
-          <span>{t("discoverers.labels")}</span>
+          {t("discoverers.labels")}
           {canEdit && (
             <Button
               variant="link"
               isInline
               icon={<PencilAltIcon />}
-              iconPosition="right"
               aria-label={t("discoverers.editLabels")}
               onClick={() => {
-                reset({ labels, input: "" });
-                setOpen(true);
+                setDraft(labels);
+                setOmit(excluded);
               }}
             >
               {t("actions.edit")}
@@ -70,99 +54,44 @@ export const BundleLabels = ({
         </div>
       </DescriptionListTerm>
       <DescriptionListDescription>
-        <LabelGroup>
-          {labels.map((label) => (
-            <Label key={label} color="blue">
-              {label}
-            </Label>
-          ))}
-        </LabelGroup>
-        {labels.length === 0 && t("discoverers.noLabels")}
+        <MetadataLabels labels={labels} />
+        {excluded.length > 0 && (
+          <div>
+            {t("discoveryRules.excludedRuleLabels")}{" "}
+            <MetadataLabels labels={excluded} />
+          </div>
+        )}
       </DescriptionListDescription>
-      {isOpen && (
+      {draft && (
         <Modal
           isOpen
-          variant="small"
-          onClose={() => setOpen(false)}
-          aria-labelledby="bundle-labels-title"
+          variant="medium"
+          onClose={() => setDraft(null)}
+          aria-label={t("discoverers.editLabels")}
         >
-          <ModalHeader
-            title={t("discoverers.editLabels")}
-            titleIconVariant={undefined}
-            labelId="bundle-labels-title"
-            description={t(
-              direct
-                ? "discoverers.editDirectLabelsHelp"
-                : "discoverers.editLabelsHelp"
-            )}
-          />
+          <ModalHeader title={t("discoverers.editLabels")} />
           <ModalBody>
-            <Form
-              id="bundle-labels-form"
-              onSubmit={handleSubmit((values) => {
-                onSave([
-                  ...new Set(
-                    [...values.labels, values.input.trim()].filter(Boolean)
-                  ),
-                ]);
-                setOpen(false);
-              })}
-            >
-              <FormGroup
-                label={t("discoverers.labels")}
-                fieldId="bundle-label-input"
-              >
-                <div className="discovery-labels-editor">
-                  <LabelGroup>
-                    {draft.map((label) => (
-                      <Label
-                        key={label}
-                        color="blue"
-                        onClose={() =>
-                          setValue(
-                            "labels",
-                            draft.filter((item) => item !== label)
-                          )
-                        }
-                        closeBtnAriaLabel={t("discoverers.removeLabel", {
-                          label,
-                        })}
-                      >
-                        {label}
-                      </Label>
-                    ))}
-                  </LabelGroup>
-                  <Controller
-                    control={control}
-                    name="input"
-                    render={({ field }) => (
-                      <TextInput
-                        id="bundle-label-input"
-                        aria-label={t("discoverers.newLabel")}
-                        placeholder={t("discoverers.newLabelPlaceholder")}
-                        value={field.value}
-                        onChange={(_, value) => field.onChange(value)}
-                        onBlur={field.onBlur}
-                        ref={field.ref}
-                        autoFocus
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            addLabel();
-                          }
-                        }}
-                      />
-                    )}
-                  />
-                </div>
-              </FormGroup>
+            <Form>
+              <DiscoveryLabelFields
+                groups={groups}
+                options={selectableLabels}
+                labels={draft}
+                excluded={omit}
+                onLabels={setDraft}
+                onExcluded={setOmit}
+              />
             </Form>
           </ModalBody>
           <ModalFooter>
-            <Button type="submit" form="bundle-labels-form">
+            <Button
+              onClick={() => {
+                onSave(draft, omit);
+                setDraft(null);
+              }}
+            >
               {t("actions.save")}
             </Button>
-            <Button variant="link" onClick={() => setOpen(false)}>
+            <Button variant="link" onClick={() => setDraft(null)}>
               {t("actions.cancel")}
             </Button>
           </ModalFooter>
@@ -170,4 +99,4 @@ export const BundleLabels = ({
       )}
     </>
   );
-};
+}

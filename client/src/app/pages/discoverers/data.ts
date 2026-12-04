@@ -6,12 +6,14 @@ export type Rule = {
   id: string;
   description: string;
   labels: string[];
+  definition?: object;
   method: string;
   condition: string;
   outcome: string;
   outcomeType: "Tag" | "Issue";
 };
 export type CustomRule = Rule & {
+  fileName?: string;
   owner?: string;
   source: "Git repository" | "Subversion repository" | "Uploaded YAML";
   repository?: string;
@@ -180,13 +182,15 @@ export const seededCustomRules: Record<string, CustomRule[]> = {
 
 export const selectableLabels = ["discovery=language", "discovery=technology"];
 export const ruleYaml = (rule: Rule) =>
-  dump({
-    id: rule.id,
-    description: rule.description,
-    labels: rule.labels,
-    when: { method: rule.method, matches: rule.condition },
-    then:
-      rule.outcomeType === "Tag"
-        ? { addTag: rule.outcome }
-        : { issue: rule.outcome },
-  });
+  dump(
+    rule.definition ?? {
+      id: rule.id,
+      description: rule.description,
+      labels: rule.labels,
+      when: { method: rule.method, matches: rule.condition },
+      then:
+        rule.outcomeType === "Tag"
+          ? { addTag: rule.outcome }
+          : { issue: rule.outcome },
+    }
+  );

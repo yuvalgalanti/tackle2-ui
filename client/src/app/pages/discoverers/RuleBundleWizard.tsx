@@ -1,21 +1,20 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import * as yup from "yup";
 import {
   Alert,
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
-  Checkbox,
+  Button,
   Content,
   Form,
   FormGroup,
-  Gallery,
+  FormSelect,
+  FormSelectOption,
   Modal,
-  Radio,
+  SearchInput,
+  Tab,
+  Tabs,
   TextArea,
   TextInput,
   Title,
@@ -23,16 +22,25 @@ import {
   WizardHeader,
   WizardStep,
 } from "@patternfly/react-core";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-export type DiscoveryTargetOption = {
-  id: string;
-  name: string;
-  description: string;
-  detail: string;
-  groupId?: string;
-};
+import { useFetchIdentities } from "@app/queries/identities";
+
+import {
+  BundleRuleSets,
+  type SetGroup,
+  groupedRules,
+  repositoryId,
+} from "./BundleRuleSets";
+import { DiscoveryLabelFields, splitLabels } from "./DiscoveryLabelFields";
+import { RuleUploads } from "./RuleUploads";
+import { type CustomRule, sets } from "./data";
 
 export type NewRuleBundle = {
+  repositoryType?: string;
+  rootPath?: string;
+  credential?: string;
+  uploads?: CustomRule[];
   name: string;
   description: string;
   setIds: string[];
@@ -47,8 +55,6 @@ export type NewRuleBundle = {
   additionalSourceLabels: string;
   excludedRuleLabels: string;
 };
-
-type SelectionField = "setIds" | "ruleIds" | "customRuleIds" | "labels";
 
 const defaults: NewRuleBundle = {
   name: "",
@@ -69,8 +75,7 @@ const defaults: NewRuleBundle = {
 export const RuleBundleWizard = ({
   direct = false,
   existingNames,
-  ruleSets,
-  rules,
+  catalog,
   customRules,
   supportedLabels,
   initialBundle,
@@ -81,9 +86,8 @@ export const RuleBundleWizard = ({
 }: {
   direct?: boolean;
   existingNames: string[];
-  ruleSets: DiscoveryTargetOption[];
-  rules: DiscoveryTargetOption[];
-  customRules: DiscoveryTargetOption[];
+  catalog: SetGroup[];
+  customRules: CustomRule[];
   supportedLabels: string[];
   initialBundle?: NewRuleBundle;
   currentCoverage?: number;
@@ -108,6 +112,10 @@ export const RuleBundleWizard = ({
                 (existing) => existing.toLowerCase() === name?.toLowerCase()
               )
           ),
+        repositoryType: yup.string(),
+        rootPath: yup.string(),
+        credential: yup.string(),
+        uploads: yup.array().of(yup.mixed<CustomRule>().defined()),
         description: yup.string().max(250).defined(),
         setIds: yup.array().of(yup.string().defined()).defined(),
         ruleIds: yup.array().of(yup.string().defined()).defined(),
@@ -132,97 +140,95 @@ export const RuleBundleWizard = ({
   } = useForm<NewRuleBundle>({
     resolver: yupResolver(schema),
     mode: "all",
-    defaultValues: initialBundle ?? defaults,
+    defaultValues: {
+      ...defaults,
+      ...initialBundle,
+      uploads: [],
+      repositoryType: initialBundle?.repositoryType ?? "Git",
+    },
   });
-  const name = useWatch({ control, name: "name" }) ?? "";
-  const description = useWatch({ control, name: "description" }) ?? "";
-  const setIds = useWatch({ control, name: "setIds" }) ?? [];
-  const ruleIds = useWatch({ control, name: "ruleIds" }) ?? [];
-  const customRuleIds = useWatch({ control, name: "customRuleIds" }) ?? [];
-  const labels = useWatch({ control, name: "labels" }) ?? [];
-  const customRulesSource = useWatch({ control, name: "customRulesSource" });
-  const customRuleRepository =
-    useWatch({ control, name: "customRuleRepository" }) ?? "";
-  const customRuleBranch =
-    useWatch({ control, name: "customRuleBranch" }) ?? "";
-  const additionalTargetLabels =
-    useWatch({ control, name: "additionalTargetLabels" }) ?? "";
-  const additionalSourceLabels =
-    useWatch({ control, name: "additionalSourceLabels" }) ?? "";
-  const excludedRuleLabels =
-    useWatch({ control, name: "excludedRuleLabels" }) ?? "";
-  const selectedCount = setIds.length + ruleIds.length + customRuleIds.length;
+  const draft = useWatch({ control }) as NewRuleBundle;
+  const { name, description, setIds, ruleIds, customRuleIds, labels } = draft;
+  const uploads = draft.uploads ?? [];
+  const [tab, setTab] = useState<string | number>("repository");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const { identitiesByKind } = useFetchIdentities();
+  const addedGroups = groupedRules([], uploads, t);
+  const groups = catalog
+    .map((g) => ({
+      ...g,
+      rules: [
+        ...g.rules,
+        ...(addedGroups.find((a) => a.id === g.id)?.rules ?? []),
+      ],
+    }))
+    .concat(addedGroups.filter((a) => !catalog.some((g) => g.id === a.id)));
+  const checked = (g: SetGroup) => {
+    if (!g.rules.length) return setIds.includes(g.id);
+    const ids = g.custom ? customRuleIds : ruleIds;
+    const count = g.rules.filter((r) => ids.includes(r.id)).length;
+    return count === 0 ? false : count === g.rules.length ? true : null;
+  };
+  const chosen = groups.filter((g) => checked(g) !== false);
+  const toggle = (g: SetGroup, on: boolean) => {
+    if (
+      !on &&
+      g.reference &&
+      g.id ===
+        repositoryId(
+          draft.customRuleRepository.trim(),
+          draft.customRuleBranch,
+          draft.rootPath
+        )
+    )
+      setValue("customRuleRepository", "");
+    const field = g.custom ? "customRuleIds" : "ruleIds";
+    const ids = g.rules.map((r) => r.id);
+    setValue(
+      field,
+      on
+        ? [...new Set([...getValues(field), ...ids])]
+        : getValues(field).filter((id) => !ids.includes(id))
+    );
+    setValue(
+      "setIds",
+      on ? [...new Set([...setIds, g.id])] : setIds.filter((id) => id !== g.id)
+    );
+  };
+  const repo = draft.customRuleRepository.trim();
+  const hasSource = chosen.length > 0 || !!repo;
+  const validSource =
+    hasSource && (!repo || /^(https?:\/\/|ssh:\/\/|git@)\S+$/i.test(repo));
+  const repositoryField = (
+    key: "rootPath" | "customRuleBranch" | "customRuleRepository",
+    label: string
+  ) => (
+    <FormGroup label={t(label)} fieldId={key}>
+      <TextInput
+        id={key}
+        value={draft[key] || ""}
+        onChange={(_, v) => {
+          const oldId = repositoryId(
+            repo,
+            draft.customRuleBranch,
+            draft.rootPath
+          );
+          setValue(
+            "setIds",
+            getValues("setIds").filter((id) => id !== oldId)
+          );
+          setValue(key, v);
+        }}
+      />
+    </FormGroup>
+  );
   const nameValid =
     name.trim().length >= 3 &&
     description.length <= 250 &&
     !existingNames.some(
       (existing) => existing.toLowerCase() === name.trim().toLowerCase()
     );
-  const selectedRuleCount = ruleIds.length;
-
-  const toggleSelection = (
-    field: SelectionField,
-    id: string,
-    checked: boolean
-  ) => {
-    const current = getValues(field);
-    setValue(
-      field,
-      checked ? [...current, id] : current.filter((value) => value !== id),
-      { shouldValidate: true, shouldDirty: true }
-    );
-    if (field === "setIds") {
-      const relatedRuleIds = rules
-        .filter((rule) => rule.groupId === id)
-        .map((rule) => rule.id);
-      const currentRuleIds = getValues("ruleIds");
-      setValue(
-        "ruleIds",
-        checked
-          ? Array.from(new Set([...currentRuleIds, ...relatedRuleIds]))
-          : currentRuleIds.filter((ruleId) => !relatedRuleIds.includes(ruleId)),
-        { shouldValidate: true, shouldDirty: true }
-      );
-    }
-  };
-
-  const targetCards = (
-    field: SelectionField,
-    options: DiscoveryTargetOption[],
-    selected: string[]
-  ) => (
-    <Gallery hasGutter className="discovery-target-gallery">
-      {options.map((option) => {
-        const cardId = `discovery-target-${field}-${option.id}`;
-        return (
-          <Card
-            key={cardId}
-            id={cardId}
-            isSelectable
-            isSelected={selected.includes(option.id)}
-          >
-            <CardHeader
-              selectableActions={{
-                selectableActionId: `${cardId}-check`,
-                selectableActionAriaLabelledby: cardId,
-                name: cardId,
-                onChange: (_event, checked) =>
-                  toggleSelection(field, option.id, checked),
-                hasNoOffset: true,
-              }}
-            >
-              <CardTitle>{option.name}</CardTitle>
-            </CardHeader>
-            <CardBody>
-              <Content>{option.description}</Content>
-              <small>{option.detail}</small>
-            </CardBody>
-          </Card>
-        );
-      })}
-    </Gallery>
-  );
-
   const isEditing = Boolean(initialBundle);
   const wizardTitle = t(
     direct
@@ -232,242 +238,246 @@ export const RuleBundleWizard = ({
         : "discoverers.createBundle"
   );
 
+  const details = (
+    <WizardStep
+      id="discovery-bundle-details"
+      name={t("discoverers.bundleDetails")}
+      footer={{ isNextDisabled: !nameValid }}
+    >
+      <Form isHorizontal onSubmit={(event) => event.preventDefault()}>
+        <Content>
+          <Title headingLevel="h3" size="xl">
+            {t("discoverers.bundleDetails")}
+          </Title>
+          <Content component="p">{t("discoverers.bundleDetailsHelp")}</Content>
+        </Content>
+        <FormGroup
+          label={t("discoverers.bundleName")}
+          isRequired
+          fieldId="new-discovery-bundle-name"
+        >
+          <Controller
+            control={control}
+            name="name"
+            render={({ field }) => (
+              <TextInput
+                id="new-discovery-bundle-name"
+                value={field.value}
+                onChange={(_, value) => field.onChange(value)}
+                validated={errors.name ? "error" : "default"}
+              />
+            )}
+          />
+          {errors.name && <Content>{errors.name.message}</Content>}
+        </FormGroup>
+        <FormGroup
+          label={t("discoveryRules.description")}
+          fieldId="new-discovery-bundle-description"
+        >
+          <Controller
+            control={control}
+            name="description"
+            render={({ field }) => (
+              <TextArea
+                id="new-discovery-bundle-description"
+                value={field.value}
+                onChange={(_, value) => field.onChange(value)}
+                validated={errors.description ? "error" : "default"}
+              />
+            )}
+          />
+        </FormGroup>
+      </Form>
+    </WizardStep>
+  );
   return (
-    <Modal isOpen aria-label={wizardTitle} variant="large">
+    <Modal isOpen aria-label={wizardTitle} variant="large" width={1300}>
       <Wizard
         isVisitRequired={!isEditing}
         onClose={onClose}
         header={<WizardHeader title={wizardTitle} onClose={onClose} />}
       >
-        {!direct && (
-          <WizardStep
-            id="discovery-bundle-details"
-            name={t("discoverers.bundleDetails")}
-            footer={{ isNextDisabled: !nameValid }}
-          >
-            <Form isHorizontal onSubmit={(event) => event.preventDefault()}>
-              <Content>
-                <Title headingLevel="h3" size="xl">
-                  {t("discoverers.bundleDetails")}
-                </Title>
-                <Content component="p">
-                  {t("discoverers.bundleDetailsHelp")}
-                </Content>
-              </Content>
-              <FormGroup
-                label={t("discoverers.bundleName")}
-                isRequired
-                fieldId="new-discovery-bundle-name"
-              >
-                <Controller
-                  control={control}
-                  name="name"
-                  render={({ field }) => (
-                    <TextInput
-                      id="new-discovery-bundle-name"
-                      value={field.value}
-                      onChange={(_, value) => field.onChange(value)}
-                      validated={errors.name ? "error" : "default"}
-                    />
-                  )}
-                />
-                {errors.name && <Content>{errors.name.message}</Content>}
-              </FormGroup>
-              <FormGroup
-                label={t("discoveryRules.description")}
-                fieldId="new-discovery-bundle-description"
-              >
-                <Controller
-                  control={control}
-                  name="description"
-                  render={({ field }) => (
-                    <TextArea
-                      id="new-discovery-bundle-description"
-                      value={field.value}
-                      onChange={(_, value) => field.onChange(value)}
-                      validated={errors.description ? "error" : "default"}
-                    />
-                  )}
-                />
-              </FormGroup>
-            </Form>
-          </WizardStep>
-        )}
-
+        {!direct && !isEditing && details}
         <WizardStep
           id="discovery-bundle-targets"
-          name={t("discoveryRules.discoveryTargets")}
-          footer={{ isNextDisabled: selectedCount === 0 }}
+          name={t("discoverers.ruleSetsTitle")}
         >
-          <Content>
-            <Title headingLevel="h3" size="xl">
-              {t("discoveryRules.discoveryTargets")}
-            </Title>
-            <Content component="p">
-              {t("discoveryRules.discoveryTargetsHelp")}
-            </Content>
-          </Content>
-          <Title headingLevel="h4" className="discovery-section-title">
-            {t("discoverers.ruleSets")}
-          </Title>
-          {targetCards("setIds", ruleSets, setIds)}
-          <Title headingLevel="h4" className="discovery-section-title">
-            {t("discoverers.rulesTitle")}
-          </Title>
-          {targetCards("ruleIds", rules, ruleIds)}
-          <Title headingLevel="h4" className="discovery-section-title">
-            {t("discoveryRules.customRules")}
-          </Title>
-          {targetCards("customRuleIds", customRules, customRuleIds)}
+          <Title headingLevel="h2">{t("discoverers.ruleSetsTitle")}</Title>
+          <BundleRuleSets groups={groups} selection={{ checked, toggle }} />
         </WizardStep>
-
+        {!direct && isEditing && details}
         <WizardStep
           id="discovery-bundle-advanced"
           name={t("discoveryRules.advancedStep")}
-        >
-          <Content>
-            <Title headingLevel="h3" size="xl">
-              {t("discoveryRules.advancedStep")}
-            </Title>
-            <Content component="p">{t("discoveryRules.advancedHelp")}</Content>
-          </Content>
-          <Form onSubmit={(event) => event.preventDefault()}>
-            <Title headingLevel="h4" className="discovery-section-title">
-              {t("discoveryRules.customRules")}
-            </Title>
-            <FormGroup
-              label={t("discoveryRules.customRulesSource")}
-              fieldId="new-bundle-custom-source"
+          steps={[
+            <WizardStep
+              key="custom"
+              id="discovery-custom"
+              name={t("discoveryRules.customRules")}
+              footer={{ isNextDisabled: !validSource }}
             >
-              <Controller
-                control={control}
-                name="customRulesSource"
-                render={({ field }) => (
-                  <>
-                    <Radio
-                      id="new-bundle-custom-manual"
-                      name="new-bundle-custom-source"
-                      label={t("discoveryRules.uploadManually")}
-                      isChecked={field.value === "manual"}
-                      onChange={() => field.onChange("manual")}
-                    />
-                    <Radio
-                      id="new-bundle-custom-repository"
-                      name="new-bundle-custom-source"
-                      label={t("discoveryRules.fromRepository")}
-                      isChecked={field.value === "repository"}
-                      onChange={() => field.onChange("repository")}
-                    />
-                  </>
-                )}
-              />
-            </FormGroup>
-            {customRulesSource === "manual" ? (
-              <FormGroup
-                label={t("discoveryRules.ruleYaml")}
-                fieldId="new-bundle-rule-yaml"
-              >
-                <Controller
-                  control={control}
-                  name="customRuleYaml"
-                  render={({ field }) => (
-                    <TextArea
-                      id="new-bundle-rule-yaml"
-                      value={field.value}
-                      onChange={(_, value) => field.onChange(value)}
-                      rows={5}
-                    />
-                  )}
+              <Title headingLevel="h2">{t("discoveryRules.customRules")}</Title>
+              {!hasSource && (
+                <Alert
+                  variant="warning"
+                  isInline
+                  title={t("discoverers.sourceRequired")}
                 />
-              </FormGroup>
-            ) : (
-              <>
-                <FormGroup
-                  label={t("discoveryRules.sourceRepository")}
-                  fieldId="new-bundle-rule-repository"
+              )}
+              <Tabs activeKey={tab} onSelect={(_, k) => setTab(k)}>
+                <Tab
+                  eventKey="repository"
+                  title={t("discoverers.repositoryTab")}
                 >
-                  <Controller
-                    control={control}
-                    name="customRuleRepository"
-                    render={({ field }) => (
-                      <TextInput
-                        id="new-bundle-rule-repository"
-                        value={field.value}
-                        onChange={(_, value) => field.onChange(value)}
+                  <Form className="discovery-step-form">
+                    <FormGroup
+                      label={t("discoveryRules.repositoryType")}
+                      fieldId="repo-type"
+                    >
+                      <FormSelect
+                        id="repo-type"
+                        value={draft.repositoryType}
+                        onChange={(_, v) => setValue("repositoryType", v)}
+                      >
+                        {["Git", "Subversion"].map((v) => (
+                          <FormSelectOption key={v} value={v} label={v} />
+                        ))}
+                      </FormSelect>
+                    </FormGroup>
+                    {repositoryField(
+                      "customRuleRepository",
+                      "discoveryRules.sourceRepository"
+                    )}
+                    {repo && !validSource && (
+                      <Alert
+                        variant="warning"
+                        isInline
+                        title={t("discoverers.invalidRepository")}
                       />
                     )}
-                  />
-                </FormGroup>
-                <FormGroup
-                  label={t("discoveryRules.branch")}
-                  fieldId="new-bundle-rule-branch"
-                >
-                  <Controller
-                    control={control}
-                    name="customRuleBranch"
-                    render={({ field }) => (
-                      <TextInput
-                        id="new-bundle-rule-branch"
-                        value={field.value}
-                        onChange={(_, value) => field.onChange(value)}
-                      />
+                    {repositoryField(
+                      "customRuleBranch",
+                      "discoveryRules.branch"
                     )}
-                  />
-                </FormGroup>
-              </>
-            )}
-            <Title headingLevel="h4" className="discovery-section-title">
-              {t("discoveryRules.labels")}
-            </Title>
-            <FormGroup
-              label={t("discoveryRules.discoveryLabels")}
-              fieldId="new-bundle-discovery-labels"
+                    {repositoryField("rootPath", "discoverers.rootPath")}
+                    <FormGroup
+                      label={t("discoverers.credentials")}
+                      fieldId="repo-credentials"
+                    >
+                      <FormSelect
+                        id="repo-credentials"
+                        value={draft.credential || ""}
+                        onChange={(_, v) => setValue("credential", v)}
+                      >
+                        <FormSelectOption value="" label="—" />
+                        {(identitiesByKind.source ?? []).map((i) => (
+                          <FormSelectOption
+                            key={i.id}
+                            value={String(i.id)}
+                            label={i.name}
+                          />
+                        ))}
+                      </FormSelect>
+                    </FormGroup>
+                  </Form>
+                </Tab>
+                <Tab eventKey="manual" title={t("discoverers.manualTab")}>
+                  <div className="discovery-heading-actions discovery-step-form">
+                    <SearchInput
+                      aria-label={t("discoverers.filterFiles")}
+                      placeholder={t("discoverers.filterFiles")}
+                      value={filter}
+                      onChange={(_, v) => setFilter(v)}
+                    />
+                    <Button onClick={() => setUploadOpen(true)}>
+                      {t("discoverers.addFiles")}
+                    </Button>
+                  </div>
+                  <Table
+                    variant="compact"
+                    aria-label={t("discoverers.manualTab")}
+                  >
+                    <Thead>
+                      <Tr>
+                        <Th>{t("terms.name")}</Th>
+                        <Th>{t("discoverers.numberOfRules")}</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
+                      {chosen
+                        .filter(
+                          (g) =>
+                            g.custom &&
+                            !g.repository &&
+                            g.name.toLowerCase().includes(filter.toLowerCase())
+                        )
+                        .map((g) => (
+                          <Tr key={g.id}>
+                            <Td>{g.name}</Td>
+                            <Td>
+                              {
+                                g.rules.filter((r) =>
+                                  customRuleIds.includes(r.id)
+                                ).length
+                              }
+                            </Td>
+                          </Tr>
+                        ))}
+                    </Tbody>
+                  </Table>
+                  {!chosen.some(
+                    (g) =>
+                      g.custom &&
+                      !g.repository &&
+                      g.name.toLowerCase().includes(filter.toLowerCase())
+                  ) && <Content>{t("discoverers.noFiles")}</Content>}
+                </Tab>
+              </Tabs>
+              {uploadOpen && (
+                <RuleUploads
+                  used={[
+                    ...sets.flatMap((s) => s.rules),
+                    ...customRules,
+                    ...uploads,
+                  ].map((r) => r.id)}
+                  onClose={() => setUploadOpen(false)}
+                  onAdd={(items) => {
+                    setValue("uploads", [...uploads, ...items]);
+                    setValue("customRuleIds", [
+                      ...customRuleIds,
+                      ...items.map((r) => r.id),
+                    ]);
+                    setUploadOpen(false);
+                  }}
+                />
+              )}
+            </WizardStep>,
+            <WizardStep
+              key="labels"
+              id="discovery-labels"
+              name={t("discoverers.labels")}
             >
-              {supportedLabels.map((label) => (
-                <Checkbox
-                  key={label}
-                  id={`new-bundle-label-${label}`}
-                  label={label}
-                  isChecked={labels.includes(label)}
-                  onChange={(_event, checked) =>
-                    toggleSelection("labels", label, checked)
+              <Title headingLevel="h2">{t("discoverers.labels")}</Title>
+              <Form isHorizontal className="discovery-step-form">
+                <DiscoveryLabelFields
+                  groups={chosen}
+                  labels={labels}
+                  options={supportedLabels}
+                  excluded={splitLabels(draft.excludedRuleLabels)}
+                  onLabels={(v) => setValue("labels", v)}
+                  onExcluded={(v) =>
+                    setValue("excludedRuleLabels", v.join(", "))
                   }
                 />
-              ))}
-            </FormGroup>
-            {(
-              [
-                ["additionalTargetLabels", "additionalTargetLabels"],
-                ["additionalSourceLabels", "additionalSourceLabels"],
-                ["excludedRuleLabels", "excludedRuleLabels"],
-              ] as const
-            ).map(([fieldName, label]) => (
-              <FormGroup
-                key={fieldName}
-                label={t(`discoveryRules.${label}`)}
-                fieldId={`new-bundle-${fieldName}`}
-              >
-                <Controller
-                  control={control}
-                  name={fieldName}
-                  render={({ field }) => (
-                    <TextInput
-                      id={`new-bundle-${fieldName}`}
-                      value={field.value}
-                      onChange={(_, value) => field.onChange(value)}
-                      placeholder={t("discoveryRules.commaSeparatedLabels")}
-                    />
-                  )}
-                />
-              </FormGroup>
-            ))}
-          </Form>
-        </WizardStep>
-
+              </Form>
+            </WizardStep>,
+          ]}
+        />
         <WizardStep
           id="discovery-bundle-review"
           name={t("discoveryRules.reviewStep")}
           footer={{
+            isNextDisabled: !validSource || !nameValid,
             nextButtonText: t(
               isEditing ? "actions.save" : "discoverers.createBundle"
             ),
@@ -498,23 +508,29 @@ export const RuleBundleWizard = ({
               </>
             )}
             <strong>{t("discoverers.ruleSets")}</strong>
-            <span>{setIds.length}</span>
+            <span>{chosen.map((g) => g.name).join(", ") || "—"}</span>
             <strong>{t("discoverers.rulesTitle")}</strong>
-            <span>{selectedRuleCount}</span>
+            <span>{ruleIds.length + customRuleIds.length}</span>
             <strong>{t("discoveryRules.customRules")}</strong>
             <span>{customRuleIds.length}</span>
             <strong>{t("discoveryRules.discoveryLabels")}</strong>
             <span>{labels.join(", ") || "—"}</span>
+            <strong>{t("discoveryRules.repositoryType")}</strong>
+            <span>{repo ? draft.repositoryType : "—"}</span>
             <strong>{t("discoveryRules.sourceRepository")}</strong>
-            <span>{customRuleRepository || "—"}</span>
+            <span>{repo || "—"}</span>
             <strong>{t("discoveryRules.branch")}</strong>
-            <span>{customRuleBranch || "—"}</span>
-            <strong>{t("discoveryRules.additionalTargetLabels")}</strong>
-            <span>{additionalTargetLabels || "—"}</span>
-            <strong>{t("discoveryRules.additionalSourceLabels")}</strong>
-            <span>{additionalSourceLabels || "—"}</span>
+            <span>{draft.customRuleBranch || "—"}</span>
+            <strong>{t("discoverers.rootPath")}</strong>
+            <span>{draft.rootPath || "—"}</span>
+            <strong>{t("discoverers.credentials")}</strong>
+            <span>
+              {identitiesByKind.source?.find(
+                (i) => String(i.id) === draft.credential
+              )?.name || "—"}
+            </span>
             <strong>{t("discoveryRules.excludedRuleLabels")}</strong>
-            <span>{excludedRuleLabels || "—"}</span>
+            <span>{draft.excludedRuleLabels || "—"}</span>
             {getCoverage && currentCoverage !== undefined && (
               <>
                 <strong>{t("discoverers.coverageChange")}</strong>

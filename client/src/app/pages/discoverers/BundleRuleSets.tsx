@@ -1,118 +1,186 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@patternfly/react-core";
+import { Link, useLocation } from "react-router-dom";
+import { Button, Checkbox, Label, LabelGroup } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { CustomRule, Rule, sets } from "./data";
 
 export const customRuleSetId = (rule: CustomRule) =>
   rule.repository
-    ? `repository:${rule.repository}:${rule.branch ?? "main"}`
-    : `upload:${rule.owner ?? "Yuval Galanti"}`;
-
-export const BundleRuleSets = ({
-  rules,
-  customRules,
-  onSelect,
-}: {
+    ? repositoryId(rule.repository, rule.branch)
+    : rule.fileName
+      ? "file:" + rule.fileName
+      : "upload:" + (rule.owner ?? "Yuval Galanti");
+export const repositoryId = (url: string, branch?: string, path?: string) =>
+  JSON.stringify(["repository", url, branch || "main", path || ""]);
+export type SetGroup = {
+  id: string;
+  name: string;
+  description: string;
+  labels: string[];
   rules: Rule[];
-  customRules: CustomRule[];
-  onSelect: (rule: Rule) => void;
-}) => {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const groups = sets
+  owner: string;
+  repository?: string;
+  custom: boolean;
+  reference?: boolean;
+};
+export function groupedRules(
+  rules: Rule[],
+  custom: CustomRule[],
+  t: (key: string) => string
+): SetGroup[] {
+  const groups: SetGroup[] = sets
     .map((set) => ({
-      id: set.id,
-      name: set.name,
-      description: set.description,
+      ...set,
+      rules: set.rules.filter((rule) => rules.some((r) => r.id === rule.id)),
       owner: "Red Hat",
-      repository: undefined as string | undefined,
-      rules: rules.filter((rule) =>
-        set.rules.some((item) => item.id === rule.id)
-      ),
+      custom: false,
     }))
-    .filter((group) => group.rules.length > 0);
-  for (const rule of customRules) {
+    .filter((group) => group.rules.length);
+  for (const rule of custom) {
     const id = customRuleSetId(rule);
-    let group = groups.find((item) => item.id === id);
+    let group = groups.find((g) => g.id === id);
     if (!group) {
       group = {
         id,
-        name: t(
-          rule.repository
-            ? "discoverers.gitRuleSet"
-            : "discoverers.uploadedRuleSet"
-        ),
+        name:
+          rule.fileName ||
+          t(
+            rule.repository
+              ? "discoverers.gitRuleSet"
+              : "discoverers.uploadedRuleSet"
+          ),
         description: rule.repository
-          ? `${t("discoverers.gitSource")} · ${rule.branch ?? "main"}`
+          ? rule.source + " · " + (rule.branch || "main")
           : t("discoverers.uploadSource"),
-        owner: rule.owner ?? "Yuval Galanti",
-        repository: rule.repository,
+        labels: [],
         rules: [],
+        owner: rule.owner || "Yuval Galanti",
+        repository: rule.repository,
+        custom: true,
       };
       groups.push(group);
     }
     group.rules.push(rule);
   }
-  const owner = (group: (typeof groups)[number]) =>
-    group.repository && /^https?:\/\//i.test(group.repository) ? (
-      <a href={group.repository} target="_blank" rel="noopener noreferrer">
-        {group.repository} ↗
-      </a>
-    ) : (
-      group.owner
-    );
+  return groups;
+}
+export const MetadataLabels = ({ labels }: { labels: string[] }) =>
+  labels.length ? (
+    <LabelGroup>
+      {labels.map((label) => (
+        <Label key={label}>{label}</Label>
+      ))}
+    </LabelGroup>
+  ) : (
+    <>—</>
+  );
+export function BundleRuleSets({
+  groups,
+  selection,
+}: {
+  groups: SetGroup[];
+  selection?: {
+    checked: (g: SetGroup) => boolean | null;
+    toggle: (g: SetGroup, checked: boolean) => void;
+  };
+}) {
+  const { t } = useTranslation();
+  const { pathname } = useLocation();
   return (
-    <Table aria-label={t("discoverers.ruleSets")} variant="compact">
+    <Table aria-label={t("discoverers.ruleSetsTitle")} variant="compact">
       <Thead>
         <Tr>
-          <Th screenReaderText={t("discoverers.expandRuleSet")} />
-          <Th>{t("discoverers.ruleSetAndRule")}</Th>
-          <Th>{t("discoverers.description")}</Th>
-          <Th>{t("discoverers.owner")}</Th>
+          {selection && <Th screenReaderText={t("terms.select")} />}
+          {["setName", "description", "labels", "rulesTitle", "owner"].map(
+            (k) => (
+              <Th key={k}>{t("discoverers." + k)}</Th>
+            )
+          )}
         </Tr>
       </Thead>
-      {groups.map((group, index) => (
-        <Tbody key={group.id} isExpanded={expanded.includes(group.id)}>
-          <Tr>
-            <Td
-              expand={{
-                rowIndex: index,
-                isExpanded: expanded.includes(group.id),
-                onToggle: () =>
-                  setExpanded((current) =>
-                    current.includes(group.id)
-                      ? current.filter((id) => id !== group.id)
-                      : [...current, group.id]
-                  ),
-              }}
-            />
+      <Tbody>
+        {groups.map((g, i) => (
+          <Tr key={g.id}>
+            {selection && (
+              <Td>
+                <Checkbox
+                  id={"select-discovery-set-" + i}
+                  aria-label={g.name}
+                  isChecked={selection.checked(g)}
+                  onChange={(_, checked) => selection.toggle(g, checked)}
+                />
+              </Td>
+            )}
             <Td>
-              <strong>{group.name}</strong> ({group.rules.length})
+              {selection ? (
+                g.name
+              ) : (
+                <Link
+                  to={{
+                    pathname,
+                    search: new URLSearchParams({ ruleSet: g.id }).toString(),
+                  }}
+                >
+                  {g.name}
+                </Link>
+              )}
             </Td>
-            <Td>{group.description}</Td>
-            <Td>{owner(group)}</Td>
+            <Td>{g.description}</Td>
+            <Td>
+              <MetadataLabels labels={g.labels} />
+            </Td>
+            <Td>{g.reference && !g.rules.length ? "—" : g.rules.length}</Td>
+            <Td>
+              {g.repository && /^https?:\/\//i.test(g.repository) ? (
+                <a href={g.repository} target="_blank" rel="noreferrer">
+                  {g.repository} ↗
+                </a>
+              ) : (
+                g.owner
+              )}
+            </Td>
           </Tr>
-          {expanded.includes(group.id) &&
-            group.rules.map((rule) => (
-              <Tr key={rule.id}>
-                <Td />
-                <Td className="discovery-child-rule">
-                  <Button
-                    variant="link"
-                    isInline
-                    onClick={() => onSelect(rule)}
-                  >
-                    {rule.id}
-                  </Button>
-                </Td>
-                <Td>{rule.description}</Td>
-                <Td>{owner(group)}</Td>
-              </Tr>
-            ))}
-        </Tbody>
-      ))}
+        ))}
+      </Tbody>
     </Table>
   );
-};
+}
+export function RulesTable({
+  group,
+  onSelect,
+}: {
+  group: SetGroup;
+  onSelect: (rule: Rule) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Table aria-label={group.name} variant="compact">
+      <Thead>
+        <Tr>
+          {["ruleId", "description", "labels", "outcome"].map((k) => (
+            <Th key={k}>{t("discoverers." + k)}</Th>
+          ))}
+        </Tr>
+      </Thead>
+      <Tbody>
+        {group.rules.map((r) => (
+          <Tr key={r.id}>
+            <Td>
+              <Button isInline variant="link" onClick={() => onSelect(r)}>
+                {r.id}
+              </Button>
+            </Td>
+            <Td>{r.description}</Td>
+            <Td>
+              <MetadataLabels labels={r.labels} />
+            </Td>
+            <Td>
+              {r.outcomeType} · {r.outcome}
+            </Td>
+          </Tr>
+        ))}
+      </Tbody>
+    </Table>
+  );
+}

@@ -154,3 +154,6 @@
   border: 1px solid var(--pf-t--global--border--color--default);
   border-radius: var(--pf-t--global--border--radius--small);
 }
+.discovery-step-form {
+  margin-block: var(--pf-t--global--spacer--lg);
+}
