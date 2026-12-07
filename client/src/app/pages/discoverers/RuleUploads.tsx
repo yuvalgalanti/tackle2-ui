@@ -4,14 +4,16 @@ import { useTranslation } from "react-i18next";
 import {
   Alert,
   Button,
+  FileUpload,
+  Form,
+  FormGroup,
   Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
-  MultipleFileUpload,
-  MultipleFileUploadMain,
+  TextArea,
+  TextInput,
 } from "@patternfly/react-core";
-import { UploadIcon } from "@patternfly/react-icons";
 
 import type { CustomRule } from "./data";
 export function parseRuleFile(name: string, content: string): CustomRule[] {
@@ -48,6 +50,110 @@ export function parseRuleFile(name: string, content: string): CustomRule[] {
     };
   });
 }
+export function useRuleUpload(
+  used: string[],
+  onAdd: (rules: CustomRule[]) => void
+) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [filename, setFilename] = useState("");
+  const [yaml, setYaml] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function addRules() {
+    try {
+      const rules = parseRuleFile(filename || "rules.yaml", yaml);
+      const ids = new Set(used);
+      for (const rule of rules) {
+        if (ids.has(rule.id)) throw new Error(rule.id);
+        ids.add(rule.id);
+      }
+      onAdd(
+        rules.map((rule) => ({
+          ...rule,
+          fileName: filename || rules[0].id + ".yaml",
+          sourceName: name.trim(),
+          sourceDescription: description.trim(),
+        }))
+      );
+    } catch (e) {
+      setError(
+        t("discoverers.invalidUpload", {
+          reason: e instanceof Error ? e.message : "YAML",
+        })
+      );
+    }
+  }
+  const fields = (
+    <Form className="discovery-step-form">
+      <FormGroup label={t("terms.name")} fieldId="manual-rule-name">
+        <TextInput
+          id="manual-rule-name"
+          value={name}
+          onChange={(_, value) => setName(value)}
+        />
+      </FormGroup>
+      <FormGroup
+        label={t("discoveryRules.description")}
+        fieldId="manual-rule-description"
+      >
+        <TextArea
+          id="manual-rule-description"
+          value={description}
+          onChange={(_, value) => setDescription(value)}
+        />
+      </FormGroup>
+      <FormGroup
+        label={t("discoveryRules.ruleYaml")}
+        isRequired
+        fieldId="manual-rule-yaml"
+      >
+        <FileUpload
+          id="manual-rule-yaml"
+          aria-label={t("discoveryRules.ruleYaml")}
+          type="text"
+          isRequired
+          allowEditingUploadedText
+          value={yaml}
+          filename={filename}
+          filenamePlaceholder={t("discoveryRules.uploadYaml")}
+          browseButtonText={t("discoveryRules.upload")}
+          isDisabled={busy}
+          isLoading={busy}
+          dropzoneProps={{
+            accept: { "text/yaml": [".yml", ".yaml"] },
+            disabled: busy,
+            onDropRejected: () => setError(t("discoverers.yamlOnly")),
+          }}
+          onReadStarted={(_, file) => {
+            setBusy(true);
+            setFilename(file.name);
+            setError("");
+          }}
+          onReadFinished={() => setBusy(false)}
+          onReadFailed={(_, reason) =>
+            setError(t("discoverers.invalidUpload", { reason: reason.message }))
+          }
+          onDataChange={(_, value) => setYaml(value)}
+          onTextChange={(_, value) => {
+            setYaml(value);
+            setError("");
+          }}
+          onClearClick={() => {
+            setYaml("");
+            setFilename("");
+            setError("");
+          }}
+        />
+      </FormGroup>
+      {error && <Alert isInline variant="danger" title={error} />}
+    </Form>
+  );
+  return { fields, canAdd: !busy && !!yaml.trim(), addRules };
+}
+
 export function RuleUploads({
   used,
   onClose,
@@ -58,34 +164,7 @@ export function RuleUploads({
   onAdd: (rules: CustomRule[]) => void;
 }) {
   const { t } = useTranslation();
-  const [pending, setPending] = useState<CustomRule[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function read(files: File[]) {
-    setBusy(true);
-    setError("");
-    try {
-      const parsed = (
-        await Promise.all(
-          files.map(async (f) => parseRuleFile(f.name, await f.text()))
-        )
-      ).flat();
-      const ids = new Set([...used, ...pending.map((r) => r.id)]);
-      for (const rule of parsed) {
-        if (ids.has(rule.id)) throw new Error(rule.id);
-        ids.add(rule.id);
-      }
-      setPending([...pending, ...parsed]);
-    } catch (e) {
-      setError(
-        t("discoverers.invalidUpload", {
-          reason: e instanceof Error ? e.message : "YAML",
-        })
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { fields, canAdd, addRules } = useRuleUpload(used, onAdd);
   return (
     <Modal
       isOpen
@@ -94,33 +173,9 @@ export function RuleUploads({
       aria-label={t("discoverers.addFiles")}
     >
       <ModalHeader title={t("discoverers.addFiles")} />
-      <ModalBody>
-        <MultipleFileUpload
-          disabled={busy}
-          onFileDrop={(_, files) => void read(files)}
-          dropzoneProps={{
-            accept: { "text/yaml": [".yml", ".yaml"] },
-            onDropRejected: () => setError(t("discoverers.yamlOnly")),
-          }}
-        >
-          <MultipleFileUploadMain
-            titleIcon={<UploadIcon />}
-            titleText={t("discoverers.dropFiles")}
-            infoText={t("discoverers.yamlOnly")}
-          />
-        </MultipleFileUpload>
-        {error && <Alert isInline variant="danger" title={error} />}
-        <ul>
-          {[...new Set(pending.map((r) => r.fileName))].map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      </ModalBody>
+      <ModalBody>{fields}</ModalBody>
       <ModalFooter>
-        <Button
-          isDisabled={busy || !pending.length}
-          onClick={() => onAdd(pending)}
-        >
+        <Button isDisabled={!canAdd} onClick={addRules}>
           {t("terms.add")}
         </Button>
         <Button variant="link" onClick={onClose}>

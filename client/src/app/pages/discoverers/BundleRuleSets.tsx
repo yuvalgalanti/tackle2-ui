@@ -23,6 +23,12 @@ export type SetGroup = {
   repository?: string;
   custom: boolean;
   reference?: boolean;
+  repositoryFields?: {
+    repositoryType?: string;
+    rootPath?: string;
+    credential?: string;
+    customRuleBranch: string;
+  };
 };
 export function groupedRules(
   rules: Rule[],
@@ -44,15 +50,18 @@ export function groupedRules(
       group = {
         id,
         name:
+          rule.sourceName ||
           rule.fileName ||
           t(
             rule.repository
               ? "discoverers.gitRuleSet"
               : "discoverers.uploadedRuleSet"
           ),
-        description: rule.repository
-          ? rule.source + " · " + (rule.branch || "main")
-          : t("discoverers.uploadSource"),
+        description:
+          rule.sourceDescription ||
+          (rule.repository
+            ? rule.source + " · " + (rule.branch || "main")
+            : t("discoverers.uploadSource")),
         labels: [],
         rules: [],
         owner: rule.owner || "Yuval Galanti",

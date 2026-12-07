@@ -9,12 +9,7 @@ import {
   Content,
   Form,
   FormGroup,
-  FormSelect,
-  FormSelectOption,
   Modal,
-  SearchInput,
-  Tab,
-  Tabs,
   TextArea,
   TextInput,
   Title,
@@ -22,7 +17,6 @@ import {
   WizardHeader,
   WizardStep,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { useFetchIdentities } from "@app/queries/identities";
 
@@ -32,11 +26,13 @@ import {
   groupedRules,
   repositoryId,
 } from "./BundleRuleSets";
+import { CustomRulesStep, isValidRepository } from "./CustomRulesStep";
 import { DiscoveryLabelFields, splitLabels } from "./DiscoveryLabelFields";
-import { RuleUploads } from "./RuleUploads";
 import { type CustomRule, sets } from "./data";
 
 export type NewRuleBundle = {
+  repositoryName?: string;
+  repositoryDescription?: string;
   repositoryType?: string;
   rootPath?: string;
   credential?: string;
@@ -112,6 +108,8 @@ export const RuleBundleWizard = ({
                 (existing) => existing.toLowerCase() === name?.toLowerCase()
               )
           ),
+        repositoryName: yup.string(),
+        repositoryDescription: yup.string(),
         repositoryType: yup.string(),
         rootPath: yup.string(),
         credential: yup.string(),
@@ -151,8 +149,6 @@ export const RuleBundleWizard = ({
   const { name, description, setIds, ruleIds, customRuleIds, labels } = draft;
   const uploads = draft.uploads ?? [];
   const [tab, setTab] = useState<string | number>("repository");
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [filter, setFilter] = useState("");
   const { identitiesByKind } = useFetchIdentities();
   const addedGroups = groupedRules([], uploads, t);
   const groups = catalog
@@ -198,31 +194,7 @@ export const RuleBundleWizard = ({
   };
   const repo = draft.customRuleRepository.trim();
   const hasSource = chosen.length > 0 || !!repo;
-  const validSource =
-    hasSource && (!repo || /^(https?:\/\/|ssh:\/\/|git@)\S+$/i.test(repo));
-  const repositoryField = (
-    key: "rootPath" | "customRuleBranch" | "customRuleRepository",
-    label: string
-  ) => (
-    <FormGroup label={t(label)} fieldId={key}>
-      <TextInput
-        id={key}
-        value={draft[key] || ""}
-        onChange={(_, v) => {
-          const oldId = repositoryId(
-            repo,
-            draft.customRuleBranch,
-            draft.rootPath
-          );
-          setValue(
-            "setIds",
-            getValues("setIds").filter((id) => id !== oldId)
-          );
-          setValue(key, v);
-        }}
-      />
-    </FormGroup>
-  );
+  const validSource = hasSource && (!repo || isValidRepository(repo));
   const nameValid =
     name.trim().length >= 3 &&
     description.length <= 250 &&
@@ -316,141 +288,44 @@ export const RuleBundleWizard = ({
               name={t("discoveryRules.customRules")}
               footer={{ isNextDisabled: !validSource }}
             >
-              <Title headingLevel="h2">{t("discoveryRules.customRules")}</Title>
-              {!hasSource && (
-                <Alert
-                  variant="warning"
-                  isInline
-                  title={t("discoverers.sourceRequired")}
-                />
-              )}
-              <Tabs activeKey={tab} onSelect={(_, k) => setTab(k)}>
-                <Tab
-                  eventKey="repository"
-                  title={t("discoverers.repositoryTab")}
-                >
-                  <Form className="discovery-step-form">
-                    <FormGroup
-                      label={t("discoveryRules.repositoryType")}
-                      fieldId="repo-type"
-                    >
-                      <FormSelect
-                        id="repo-type"
-                        value={draft.repositoryType}
-                        onChange={(_, v) => setValue("repositoryType", v)}
-                      >
-                        {["Git", "Subversion"].map((v) => (
-                          <FormSelectOption key={v} value={v} label={v} />
-                        ))}
-                      </FormSelect>
-                    </FormGroup>
-                    {repositoryField(
-                      "customRuleRepository",
-                      "discoveryRules.sourceRepository"
-                    )}
-                    {repo && !validSource && (
-                      <Alert
-                        variant="warning"
-                        isInline
-                        title={t("discoverers.invalidRepository")}
-                      />
-                    )}
-                    {repositoryField(
-                      "customRuleBranch",
-                      "discoveryRules.branch"
-                    )}
-                    {repositoryField("rootPath", "discoverers.rootPath")}
-                    <FormGroup
-                      label={t("discoverers.credentials")}
-                      fieldId="repo-credentials"
-                    >
-                      <FormSelect
-                        id="repo-credentials"
-                        value={draft.credential || ""}
-                        onChange={(_, v) => setValue("credential", v)}
-                      >
-                        <FormSelectOption value="" label="—" />
-                        {(identitiesByKind.source ?? []).map((i) => (
-                          <FormSelectOption
-                            key={i.id}
-                            value={String(i.id)}
-                            label={i.name}
-                          />
-                        ))}
-                      </FormSelect>
-                    </FormGroup>
-                  </Form>
-                </Tab>
-                <Tab eventKey="manual" title={t("discoverers.manualTab")}>
-                  <div className="discovery-heading-actions discovery-step-form">
-                    <SearchInput
-                      aria-label={t("discoverers.filterFiles")}
-                      placeholder={t("discoverers.filterFiles")}
-                      value={filter}
-                      onChange={(_, v) => setFilter(v)}
-                    />
-                    <Button onClick={() => setUploadOpen(true)}>
-                      {t("discoverers.addFiles")}
-                    </Button>
-                  </div>
-                  <Table
-                    variant="compact"
-                    aria-label={t("discoverers.manualTab")}
-                  >
-                    <Thead>
-                      <Tr>
-                        <Th>{t("terms.name")}</Th>
-                        <Th>{t("discoverers.numberOfRules")}</Th>
-                      </Tr>
-                    </Thead>
-                    <Tbody>
-                      {chosen
-                        .filter(
-                          (g) =>
-                            g.custom &&
-                            !g.repository &&
-                            g.name.toLowerCase().includes(filter.toLowerCase())
-                        )
-                        .map((g) => (
-                          <Tr key={g.id}>
-                            <Td>{g.name}</Td>
-                            <Td>
-                              {
-                                g.rules.filter((r) =>
-                                  customRuleIds.includes(r.id)
-                                ).length
-                              }
-                            </Td>
-                          </Tr>
-                        ))}
-                    </Tbody>
-                  </Table>
-                  {!chosen.some(
-                    (g) =>
-                      g.custom &&
-                      !g.repository &&
-                      g.name.toLowerCase().includes(filter.toLowerCase())
-                  ) && <Content>{t("discoverers.noFiles")}</Content>}
-                </Tab>
-              </Tabs>
-              {uploadOpen && (
-                <RuleUploads
-                  used={[
-                    ...sets.flatMap((s) => s.rules),
-                    ...customRules,
-                    ...uploads,
-                  ].map((r) => r.id)}
-                  onClose={() => setUploadOpen(false)}
-                  onAdd={(items) => {
-                    setValue("uploads", [...uploads, ...items]);
-                    setValue("customRuleIds", [
-                      ...customRuleIds,
-                      ...items.map((r) => r.id),
-                    ]);
-                    setUploadOpen(false);
-                  }}
-                />
-              )}
+              <CustomRulesStep
+                draft={draft}
+                tab={tab}
+                onTab={setTab}
+                chosen={chosen}
+                customRuleIds={customRuleIds}
+                hasSource={hasSource}
+                used={[
+                  ...sets.flatMap((s) => s.rules),
+                  ...customRules,
+                  ...uploads,
+                ].map((r) => r.id)}
+                onRepositoryChange={(key, value) => {
+                  if (
+                    key === "customRuleRepository" ||
+                    key === "customRuleBranch" ||
+                    key === "rootPath"
+                  ) {
+                    const oldId = repositoryId(
+                      repo,
+                      draft.customRuleBranch,
+                      draft.rootPath
+                    );
+                    setValue(
+                      "setIds",
+                      getValues("setIds").filter((id) => id !== oldId)
+                    );
+                  }
+                  setValue(key, value);
+                }}
+                onUpload={(items) => {
+                  setValue("uploads", [...uploads, ...items]);
+                  setValue("customRuleIds", [
+                    ...customRuleIds,
+                    ...items.map((r) => r.id),
+                  ]);
+                }}
+              />
             </WizardStep>,
             <WizardStep
               key="labels"
@@ -515,6 +390,14 @@ export const RuleBundleWizard = ({
             <span>{customRuleIds.length}</span>
             <strong>{t("discoveryRules.discoveryLabels")}</strong>
             <span>{labels.join(", ") || "—"}</span>
+            {repo && (
+              <>
+                <strong>{t("terms.name")}</strong>
+                <span>{draft.repositoryName || "—"}</span>
+                <strong>{t("discoveryRules.description")}</strong>
+                <span>{draft.repositoryDescription || "—"}</span>
+              </>
+            )}
             <strong>{t("discoveryRules.repositoryType")}</strong>
             <span>{repo ? draft.repositoryType : "—"}</span>
             <strong>{t("discoveryRules.sourceRepository")}</strong>

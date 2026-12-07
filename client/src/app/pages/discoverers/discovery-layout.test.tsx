@@ -8,9 +8,10 @@ import {
   DiscoveryRulesMasthead,
 } from "@app/components/DiscoveryRulesLayout";
 
+import { AddDiscoveryRuleModal } from "./AddDiscoveryRuleModal";
 import { groupedRules } from "./BundleRuleSets";
 import { RuleBundleWizard } from "./RuleBundleWizard";
-import { parseRuleFile } from "./RuleUploads";
+import { RuleUploads, parseRuleFile } from "./RuleUploads";
 import { ruleYaml, sets } from "./data";
 
 import { Discoverers } from "./index";
@@ -123,4 +124,70 @@ it("reads every definition from a multi-rule discovery YAML file and rejects inv
   expect(() =>
     parseRuleFile("invalid.yml", "description: incomplete")
   ).toThrow();
+});
+
+it("accepts a manual rule name and description before selecting a file", () => {
+  render(<RuleUploads used={[]} onClose={jest.fn()} onAdd={jest.fn()} />);
+  const name = screen.getByRole("textbox", { name: "terms.name" });
+  const description = screen.getByRole("textbox", {
+    name: "discoveryRules.description",
+  });
+  fireEvent.change(name, { target: { value: "Team rules" } });
+  fireEvent.change(description, {
+    target: { value: "Detect team conventions" },
+  });
+  expect(name).toHaveValue("Team rules");
+  expect(description).toHaveValue("Detect team conventions");
+  expect(screen.getByRole("button", { name: "terms.add" })).toBeDisabled();
+});
+
+it("validates pasted YAML and adds the current editor contents", () => {
+  const onAdd = jest.fn();
+  render(<RuleUploads used={[]} onClose={jest.fn()} onAdd={onAdd} />);
+  const editor = screen.getByRole("textbox", {
+    name: "discoveryRules.ruleYaml",
+  });
+  const add = screen.getByRole("button", { name: "terms.add" });
+  fireEvent.change(editor, { target: { value: "invalid: [" } });
+  fireEvent.click(add);
+  expect(onAdd).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(add).toBeDisabled();
+  fireEvent.change(editor, { target: { value: ruleYaml(sets[0].rules[0]) } });
+  fireEvent.click(add);
+  expect(onAdd).toHaveBeenCalledWith([
+    expect.objectContaining({ id: sets[0].rules[0].id }),
+  ]);
+});
+
+it("uses the shared custom rules fields in the standalone modal", () => {
+  const onSave = jest.fn();
+  render(
+    <AddDiscoveryRuleModal used={[]} onClose={jest.fn()} onSave={onSave} />
+  );
+  const repository = screen.getByRole("textbox", {
+    name: "discoveryRules.sourceRepository",
+  });
+  fireEvent.change(repository, {
+    target: { value: "https://example.org/discovery-rules" },
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "discoverers.manualTab" }));
+  expect(
+    screen.getByRole("textbox", { name: "discoveryRules.ruleYaml" })
+  ).toBeVisible();
+  expect(
+    screen.queryByText("discoverers.sourceRequired")
+  ).not.toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("tab", { name: "discoverers.repositoryTab" })
+  );
+  expect(repository).toHaveValue("https://example.org/discovery-rules");
+  fireEvent.click(screen.getByRole("button", { name: "terms.add" }));
+  expect(onSave).toHaveBeenCalledWith(
+    [],
+    expect.objectContaining({
+      name: "discovery-rules",
+      repository: "https://example.org/discovery-rules",
+    })
+  );
 });

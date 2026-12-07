@@ -14,6 +14,8 @@ export type Rule = {
 };
 export type CustomRule = Rule & {
   fileName?: string;
+  sourceName?: string;
+  sourceDescription?: string;
   owner?: string;
   source: "Git repository" | "Subversion repository" | "Uploaded YAML";
   repository?: string;

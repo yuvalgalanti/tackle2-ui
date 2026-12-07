@@ -49,10 +49,7 @@ import { AdminPaths } from "@app/Paths";
 import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { useDiscoveryRulesLayout } from "@app/components/DiscoveryRulesLayout";
-import {
-  AddDiscoveryRuleModal,
-  NewDiscoveryRule,
-} from "@app/pages/discoverers/AddDiscoveryRuleModal";
+import { AddDiscoveryRuleModal } from "@app/pages/discoverers/AddDiscoveryRuleModal";
 import {
   NewRuleBundle,
   RuleBundleWizard,
@@ -74,8 +71,8 @@ import {
   RulesTable,
   type SetGroup,
   groupedRules,
-  repositoryId,
 } from "./BundleRuleSets";
+import { repositoryReference } from "./CustomRulesStep";
 import { splitLabels } from "./DiscoveryLabelFields";
 import "./styles.css";
 
@@ -398,26 +395,12 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
     };
     const url = values.customRuleRepository.trim();
     if (url) {
-      const id = repositoryId(url, values.customRuleBranch, values.rootPath);
-      updated.setIds = [...new Set([...updated.setIds, id])];
-      if (!updated.references?.some((ref) => ref.id === id))
-        updated.references?.push({
-          id,
-          name: url.split("/").filter(Boolean).pop() || url,
-          description: [
-            values.repositoryType || "Git",
-            values.customRuleBranch,
-            values.rootPath,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          labels: [],
-          rules: [],
-          owner: url,
-          repository: url,
-          custom: true,
-          reference: true,
-        });
+      const ref = repositoryReference(values);
+      updated.setIds = [...new Set([...updated.setIds, ref.id])];
+      updated.references = [
+        ...(updated.references ?? []).filter((item) => item.id !== ref.id),
+        ref,
+      ];
     }
     setBundles((current) =>
       editingBundle
@@ -452,55 +435,38 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
     if (!direct) navigate(`${AdminPaths.technologyDiscovery}/bundles/${id}`);
   };
 
-  const addCustomRule = (values: NewDiscoveryRule) => {
+  const addCustomRule = (rules: CustomRule[], reference?: SetGroup) => {
     if (!bundle) return;
-    const baseId = values.name.trim().toLowerCase().replace(/\s+/g, "-");
-    let id = baseId;
-    {
-      const existingIds = new Set([
-        ...sets.flatMap((set) => set.rules.map((rule) => rule.id)),
-        ...customOptions.map((rule) => rule.id),
-      ]);
-      for (let suffix = 2; existingIds.has(id); suffix++) {
-        id = `${baseId}-${suffix}`;
-      }
-    }
-    const rule: CustomRule = {
-      id,
-      description: values.description || values.name,
-      labels: ["discovery=technology"],
-      method: values.source === "manual" ? "YAML rule" : "Repository",
-      condition: values.source === "manual" ? values.yaml : values.repository,
-      outcome: "Custom discovery rule",
-      outcomeType: "Tag",
-      source:
-        values.source === "manual"
-          ? "Uploaded YAML"
-          : values.repositoryType === "svn"
-            ? "Subversion repository"
-            : "Git repository",
-      repository:
-        values.source === "repository" ? values.repository : undefined,
-      branch: values.source === "repository" ? values.branch : undefined,
-    };
     setCustomRules((current) => ({
       ...current,
-      [bundle.id]: [...(current[bundle.id] ?? []), rule],
+      [bundle.id]: [...(current[bundle.id] ?? []), ...rules],
     }));
-    if (bundle.customRuleIds) {
-      setBundles((current) =>
-        current.map((item) =>
-          item.id === bundle.id
-            ? {
-                ...item,
-                customRuleIds: [
-                  ...new Set([...(item.customRuleIds ?? []), rule.id]),
-                ],
-              }
-            : item
-        )
-      );
-    }
+    setBundles((current) =>
+      current.map((item) => {
+        if (item.id !== bundle.id) return item;
+        return {
+          ...item,
+          customRuleIds: item.customRuleIds && [
+            ...new Set([
+              ...item.customRuleIds,
+              ...rules.map((rule) => rule.id),
+            ]),
+          ],
+          setIds: reference
+            ? [...new Set([...item.setIds, reference.id])]
+            : item.setIds,
+          references: reference
+            ? [
+                ...(item.references ?? []).filter(
+                  (ref) => ref.id !== reference.id
+                ),
+                reference,
+              ]
+            : item.references,
+        };
+      })
+    );
+    setAddRuleOpen(false);
     setNotice(
       t(direct ? "discoverers.directRuleAdded" : "discoverers.ruleAdded")
     );
@@ -1021,11 +987,15 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
         />
       )}
 
-      <AddDiscoveryRuleModal
-        isOpen={addRuleOpen}
-        onClose={() => setAddRuleOpen(false)}
-        onSave={addCustomRule}
-      />
+      {addRuleOpen && bundle && (
+        <AddDiscoveryRuleModal
+          used={[...sets.flatMap((set) => set.rules), ...customOptions].map(
+            (rule) => rule.id
+          )}
+          onClose={() => setAddRuleOpen(false)}
+          onSave={addCustomRule}
+        />
+      )}
       <ConfirmDialog
         isOpen={deletingBundle !== undefined}
         titleIconVariant="warning"

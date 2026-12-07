@@ -1,0 +1,32 @@
+name: konveyor-discovery
+services:
+  prototype:
+    build: .
+    ports:
+      - "127.0.0.1:9010:8080"
+    entrypoint: ["node", "--enable-source-maps", "server/dist/index.js"]
+    environment:
+      NODE_ENV: production
+      MOCK: full
+      AUTH_REQUIRED: "false"
+      DEBUG: "0"
+      PORT: "8080"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          (async () => {
+            const base = 'http://127.0.0.1:8080';
+            const page = await fetch(base + '/discoverers');
+            const apps = await fetch(base + '/hub/applications');
+            if (!page.ok || !(await page.text()).includes('</html>') ||
+                !apps.ok || !Array.isArray(await apps.json())) process.exit(1);
+          })().catch(() => process.exit(1));
+      interval: 30s
+      start_period: 10s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
