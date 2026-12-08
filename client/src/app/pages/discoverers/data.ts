@@ -20,6 +20,7 @@ export type CustomRule = Rule & {
   source: "Git repository" | "Subversion repository" | "Uploaded YAML";
   repository?: string;
   branch?: string;
+  lastSyncedAt?: string;
 };
 export type RuleSet = {
   id: string;
@@ -177,6 +178,7 @@ export const seededCustomRules: Record<string, CustomRule[]> = {
       outcomeType: "Issue",
       source: "Git repository",
       repository: "https://github.com/example-org/discovery-rules",
+      lastSyncedAt: "2026-11-17T10:00:00Z",
       branch: "main",
     },
   ],

@@ -20,6 +20,7 @@ export function BundleLabels({
   excluded,
   groups,
   canEdit,
+  direct,
   onSave,
 }: {
   labels: string[];
@@ -36,7 +37,7 @@ export function BundleLabels({
     <>
       <DescriptionListTerm>
         <div className="discovery-labels-heading">
-          {t("discoverers.labels")}
+          {t(direct ? "discoverers.labelSelector" : "discoverers.labels")}
           {canEdit && (
             <Button
               variant="link"

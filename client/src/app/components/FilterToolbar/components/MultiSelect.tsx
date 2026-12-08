@@ -34,6 +34,7 @@ export interface MultiSelectProps {
   values?: string[];
   onSelect: (value?: string) => void;
   onClear: () => void;
+  onCreate?: (value: string) => void;
   placeholderText?: string;
   isDisabled?: boolean;
   isFullWidth?: boolean;
@@ -72,6 +73,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
   closeMenuOnSelect,
   hasChips = false,
   onClear,
+  onCreate,
 }: MultiSelectProps): JSX.Element | null => {
   const { t } = useTranslation();
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
@@ -89,7 +91,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
     showSelectedInToggle &&
     (!inputValue || inputValue === selectedDisplayValue);
 
-  const filteredOptions = options?.filter(
+  const filteredOptions = options.filter(
     (opt) =>
       showAllOptions ||
       [toDisplayValue(opt), opt.groupLabel]
@@ -98,8 +100,31 @@ export const MultiSelect: FC<MultiSelectProps> = ({
         .some((it) => it.includes(inputValue?.trim().toLowerCase() ?? ""))
   );
 
+  const typedValue = inputValue.trim();
+  const canCreate =
+    !!onCreate &&
+    !!typedValue &&
+    !options.some((opt) => opt.value === typedValue) &&
+    !values?.includes(typedValue);
+  const createOption: FilterSelectOptionProps = {
+    value: typedValue,
+    label: t("composed.add", { what: typedValue }),
+    optionProps: {},
+  };
+  const visibleOptions = canCreate
+    ? [...filteredOptions, createOption]
+    : filteredOptions;
+  const focusOptions = canCreate ? [...options, createOption] : options;
+
   const onSelect = (value: string | undefined) => {
     if (!value || value === noResultsId(toggleId)) {
+      return;
+    }
+
+    if (canCreate && value === typedValue) {
+      onCreate?.(value);
+      setInputValue("");
+      closeMenu();
       return;
     }
 
@@ -131,8 +156,8 @@ export const MultiSelect: FC<MultiSelectProps> = ({
     resetActiveAndFocusedItem,
     moveFocusedItemIndex,
   } = useFocusHandlers({
-    filteredOptions,
-    options,
+    filteredOptions: visibleOptions,
+    options: focusOptions,
     idPrefix: toggleId,
   });
 
@@ -148,6 +173,8 @@ export const MultiSelect: FC<MultiSelectProps> = ({
           !focusedItem.optionProps?.isAriaDisabled
         ) {
           onSelect(focusedItem.value);
+        } else if (canCreate) {
+          onSelect(typedValue);
         } else if (!isFilterDropdownOpen) {
           setIsFilterDropdownOpen(true);
           moveFocusedItemIndex("ArrowDown");
@@ -236,6 +263,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
             onOpenChangeKeyDown(isFilterDropdownOpen, event)
           }
           inputId={`${toggleId}-input`}
+          aria-label={onCreate ? ariaLabel || htmlAriaLabel : undefined}
           autoComplete="off"
           innerRef={textInputRef}
           placeholder={placeholderText}
@@ -318,13 +346,16 @@ export const MultiSelect: FC<MultiSelectProps> = ({
       variant="typeahead"
     >
       <SelectList id={`${toggleId}-listbox`}>
-        {filteredOptions.map(
+        {visibleOptions.map(
           ({ groupLabel, label, value, optionProps = {} }, index) => (
             <SelectOption
               {...optionProps}
-              {...(!optionProps.isDisabled && { hasCheckbox })}
+              {...(!optionProps.isDisabled && {
+                hasCheckbox:
+                  hasCheckbox && !(canCreate && value === typedValue),
+              })}
               key={value}
-              id={`${toggleId}-${getStableIndex(value, options)}`}
+              id={`${toggleId}-${getStableIndex(value, focusOptions)}`}
               value={value}
               isFocused={focusedItemIndex === index}
               isSelected={values?.includes(value)}
@@ -334,7 +365,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
             </SelectOption>
           )
         )}
-        {filteredOptions.length === 0 && (
+        {visibleOptions.length === 0 && (
           <SelectOption
             isDisabled
             hasCheckbox={false}

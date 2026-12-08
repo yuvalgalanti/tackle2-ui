@@ -71,6 +71,7 @@ import {
   RulesTable,
   type SetGroup,
   groupedRules,
+  isGitRuleSet,
 } from "./BundleRuleSets";
 import { repositoryReference } from "./CustomRulesStep";
 import { splitLabels } from "./DiscoveryLabelFields";
@@ -83,6 +84,7 @@ type Bundle = DiscoveryBundleSeed & {
   customRuleIds?: string[];
   exclusions?: string[];
   references?: SetGroup[];
+  lastSync?: Record<string, string>;
 };
 type BundleRules = Record<string, CustomRule[]>;
 
@@ -283,6 +285,10 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
   );
   const [wizardMode, setWizardMode] = useState<"create" | "edit" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deletion, setDeletion] = useState<{
+    group: SetGroup;
+    rule?: Rule;
+  } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [addRuleOpen, setAddRuleOpen] = useState(false);
   const [selectedRule, setSelectedRule] = useState<Rule | null>(null);
@@ -384,6 +390,7 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
       enabled: editingBundle?.enabled ?? true,
       draft: { ...values, uploads: undefined },
       customRuleIds: values.customRuleIds,
+      lastSync: editingBundle?.lastSync,
       exclusions: splitLabels(values.excludedRuleLabels),
       references: catalog.filter(
         (g) => g.reference && values.setIds.includes(g.id)
@@ -511,6 +518,87 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
     setWizardMode("edit");
   };
 
+  function syncRuleSet(group: SetGroup) {
+    if (!bundle || !canEdit || !group.custom) return;
+    if (isGitRuleSet(group)) {
+      const syncedAt = new Date().toISOString();
+      setBundles((current) =>
+        current.map((item) =>
+          item.id === bundle.id
+            ? { ...item, lastSync: { ...item.lastSync, [group.id]: syncedAt } }
+            : item
+        )
+      );
+    }
+    setNotice(t("discoverers.mockSyncComplete", { name: group.name }));
+  }
+
+  const confirmDeletion = deletion && (
+    <ConfirmDialog
+      isOpen
+      titleIconVariant="warning"
+      title={t(
+        deletion.rule ? "discoverers.deleteRule" : "discoverers.deleteRuleSet"
+      )}
+      message={t("discoverers.removeFromDiscovery", {
+        name: deletion.rule?.id ?? deletion.group.name,
+      })}
+      confirmBtnLabel={t("actions.delete")}
+      confirmBtnVariant={ButtonVariant.danger}
+      cancelBtnLabel={t("actions.cancel")}
+      onCancel={() => setDeletion(null)}
+      onClose={() => setDeletion(null)}
+      onConfirm={() => {
+        if (!bundle || !canEdit || (!deletion.rule && !deletion.group.custom))
+          return;
+        const { group, rule } = deletion;
+        const removedIds = new Set(
+          rule ? [rule.id] : group.rules.map((entry) => entry.id)
+        );
+        const removeSet =
+          !rule || (group.rules.length === 1 && !group.reference);
+        setBundles((current) =>
+          current.map((item) => {
+            if (item.id !== bundle.id) return item;
+            const lastSync = { ...item.lastSync };
+            if (removeSet) delete lastSync[group.id];
+            return {
+              ...item,
+              lastSync,
+              setIds: removeSet
+                ? item.setIds.filter((id) => id !== group.id)
+                : item.setIds,
+              ruleIds: selectedStandardRules(item)
+                .map((entry) => entry.id)
+                .filter((id) => !removedIds.has(id)),
+              customRuleIds: item.customRuleIds?.filter(
+                (id) => !removedIds.has(id)
+              ),
+              references: removeSet
+                ? item.references?.filter((ref) => ref.id !== group.id)
+                : item.references,
+              draft:
+                removeSet &&
+                group.reference &&
+                item.draft?.customRuleRepository &&
+                repositoryReference(item.draft).id === group.id
+                  ? { ...item.draft, customRuleRepository: "" }
+                  : item.draft,
+            };
+          })
+        );
+        setCustomRules((current) => ({
+          ...current,
+          [bundle.id]: (current[bundle.id] ?? []).filter(
+            (entry) => !removedIds.has(entry.id)
+          ),
+        }));
+        setDeletion(null);
+        if (setKey && removeSet) navigate(pathname, { replace: true });
+      }}
+    />
+  );
+
   const technologyDescription = t(
     direct
       ? "discoverers.directTechnologyDescription"
@@ -558,6 +646,11 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
               <CardBody>
                 <RulesTable
                   group={activeGroup}
+                  onDelete={
+                    canEdit
+                      ? (rule) => setDeletion({ group: activeGroup, rule })
+                      : undefined
+                  }
                   onSelect={(r) => {
                     setSelectedRule(r);
                     setShowYaml(false);
@@ -570,6 +663,7 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
             </Card>
           </>
         )}
+        {confirmDeletion}
         {selectedRule && (
           <Modal
             isOpen
@@ -975,7 +1069,16 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
           <Card>
             <CardBody>
               <Title headingLevel="h2">{t("discoverers.ruleSetsTitle")}</Title>
-              <BundleRuleSets groups={groups} />
+              <BundleRuleSets
+                groups={groups}
+                management={{
+                  lastSync: bundle.lastSync ?? {},
+                  onSync: canEdit ? syncRuleSet : undefined,
+                  onDelete: canEdit
+                    ? (group) => setDeletion({ group })
+                    : undefined,
+                }}
+              />
             </CardBody>
           </Card>
         </>
@@ -987,6 +1090,7 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
         />
       )}
 
+      {confirmDeletion}
       {addRuleOpen && bundle && (
         <AddDiscoveryRuleModal
           used={[...sets.flatMap((set) => set.rules), ...customOptions].map(

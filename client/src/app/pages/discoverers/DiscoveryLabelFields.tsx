@@ -61,11 +61,13 @@ export function DiscoveryLabelFields({
       </FormGroup>
       <FormGroup
         label={t("discoverers.additionalLabels")}
-        fieldId="discovery-label-picker"
+        fieldId="discovery-label-picker-input"
       >
         <MultiSelect
           toggleId="discovery-label-picker"
           ariaLabel={t("discoverers.additionalLabels")}
+          placeholderText={t("discoverers.addLabelPlaceholder")}
+          onCreate={(label) => onLabels([...labels, label])}
           hasChips
           hasCheckbox
           options={available.map((value) => ({ value, label: value }))}

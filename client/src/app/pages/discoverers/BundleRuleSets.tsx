@@ -1,9 +1,18 @@
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { Button, Checkbox, Label, LabelGroup } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { ExternalLinkAltIcon } from "@patternfly/react-icons";
+import {
+  ActionsColumn,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+} from "@patternfly/react-table";
 
-import { CustomRule, Rule, sets } from "./data";
+import { CustomRule, Rule, seededCustomRules, sets } from "./data";
 
 export const customRuleSetId = (rule: CustomRule) =>
   rule.repository
@@ -13,6 +22,13 @@ export const customRuleSetId = (rule: CustomRule) =>
       : "upload:" + (rule.owner ?? "Yuval Galanti");
 export const repositoryId = (url: string, branch?: string, path?: string) =>
   JSON.stringify(["repository", url, branch || "main", path || ""]);
+const seededSyncDates = new Map(
+  Object.values(seededCustomRules)
+    .flat()
+    .filter((rule) => rule.lastSyncedAt)
+    .map((rule) => [customRuleSetId(rule), rule.lastSyncedAt])
+);
+
 export type SetGroup = {
   id: string;
   name: string;
@@ -21,6 +37,7 @@ export type SetGroup = {
   rules: Rule[];
   owner: string;
   repository?: string;
+  lastSyncedAt?: string;
   custom: boolean;
   reference?: boolean;
   repositoryFields?: {
@@ -66,6 +83,7 @@ export function groupedRules(
         rules: [],
         owner: rule.owner || "Yuval Galanti",
         repository: rule.repository,
+        lastSyncedAt: rule.lastSyncedAt,
         custom: true,
       };
       groups.push(group);
@@ -84,11 +102,20 @@ export const MetadataLabels = ({ labels }: { labels: string[] }) =>
   ) : (
     <>—</>
   );
+export const isGitRuleSet = (group: SetGroup) =>
+  !!group.repository && group.repositoryFields?.repositoryType !== "Subversion";
+
 export function BundleRuleSets({
   groups,
   selection,
+  management,
 }: {
   groups: SetGroup[];
+  management?: {
+    lastSync: Record<string, string>;
+    onSync?: (group: SetGroup) => void;
+    onDelete?: (group: SetGroup) => void;
+  };
   selection?: {
     checked: (g: SetGroup) => boolean | null;
     toggle: (g: SetGroup, checked: boolean) => void;
@@ -106,51 +133,95 @@ export function BundleRuleSets({
               <Th key={k}>{t("discoverers." + k)}</Th>
             )
           )}
+          {management && <Th>{t("discoverers.lastSync")}</Th>}
+          {management?.onDelete && (
+            <Th screenReaderText={t("actions.rowActions")} />
+          )}
         </Tr>
       </Thead>
       <Tbody>
-        {groups.map((g, i) => (
-          <Tr key={g.id}>
-            {selection && (
+        {groups.map((g, i) => {
+          const syncedAt =
+            management?.lastSync[g.id] ??
+            g.lastSyncedAt ??
+            seededSyncDates.get(g.id);
+          return (
+            <Tr key={g.id}>
+              {selection && (
+                <Td>
+                  <Checkbox
+                    id={"select-discovery-set-" + i}
+                    aria-label={g.name}
+                    isChecked={selection.checked(g)}
+                    onChange={(_, checked) => selection.toggle(g, checked)}
+                  />
+                </Td>
+              )}
               <Td>
-                <Checkbox
-                  id={"select-discovery-set-" + i}
-                  aria-label={g.name}
-                  isChecked={selection.checked(g)}
-                  onChange={(_, checked) => selection.toggle(g, checked)}
-                />
+                {selection ? (
+                  g.name
+                ) : (
+                  <Link
+                    to={{
+                      pathname,
+                      search: new URLSearchParams({ ruleSet: g.id }).toString(),
+                    }}
+                  >
+                    {g.name}
+                  </Link>
+                )}
               </Td>
-            )}
-            <Td>
-              {selection ? (
-                g.name
-              ) : (
-                <Link
-                  to={{
-                    pathname,
-                    search: new URLSearchParams({ ruleSet: g.id }).toString(),
-                  }}
-                >
-                  {g.name}
-                </Link>
+              <Td>{g.description}</Td>
+              <Td>
+                <MetadataLabels labels={g.labels} />
+              </Td>
+              <Td>{g.reference && !g.rules.length ? "—" : g.rules.length}</Td>
+              <Td>
+                {g.repository && /^https?:\/\//i.test(g.repository) ? (
+                  <Button
+                    component="a"
+                    variant="link"
+                    isInline
+                    href={g.repository}
+                    target="_blank"
+                    rel="noreferrer"
+                    icon={<ExternalLinkAltIcon aria-hidden="true" />}
+                    iconPosition="right"
+                  >
+                    {isGitRuleSet(g) ? "Git" : "Subversion"}
+                  </Button>
+                ) : (
+                  g.owner
+                )}
+              </Td>
+              {management && (
+                <Td>
+                  {isGitRuleSet(g) && syncedAt
+                    ? new Date(syncedAt).toLocaleDateString()
+                    : "—"}
+                </Td>
               )}
-            </Td>
-            <Td>{g.description}</Td>
-            <Td>
-              <MetadataLabels labels={g.labels} />
-            </Td>
-            <Td>{g.reference && !g.rules.length ? "—" : g.rules.length}</Td>
-            <Td>
-              {g.repository && /^https?:\/\//i.test(g.repository) ? (
-                <a href={g.repository} target="_blank" rel="noreferrer">
-                  {g.repository} ↗
-                </a>
-              ) : (
-                g.owner
+              {management?.onDelete && (
+                <Td isActionCell>
+                  <ActionsColumn
+                    isDisabled={!g.custom}
+                    items={[
+                      {
+                        title: t("discoverers.sync"),
+                        onClick: () => management.onSync?.(g),
+                      },
+                      {
+                        title: t("actions.delete"),
+                        onClick: () => management.onDelete?.(g),
+                        isDanger: true,
+                      },
+                    ]}
+                  />
+                </Td>
               )}
-            </Td>
-          </Tr>
-        ))}
+            </Tr>
+          );
+        })}
       </Tbody>
     </Table>
   );
@@ -158,9 +229,11 @@ export function BundleRuleSets({
 export function RulesTable({
   group,
   onSelect,
+  onDelete,
 }: {
   group: SetGroup;
   onSelect: (rule: Rule) => void;
+  onDelete?: (rule: Rule) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -170,6 +243,7 @@ export function RulesTable({
           {["ruleId", "description", "labels", "outcome"].map((k) => (
             <Th key={k}>{t("discoverers." + k)}</Th>
           ))}
+          {onDelete && <Th screenReaderText={t("actions.rowActions")} />}
         </Tr>
       </Thead>
       <Tbody>
@@ -187,6 +261,19 @@ export function RulesTable({
             <Td>
               {r.outcomeType} · {r.outcome}
             </Td>
+            {onDelete && (
+              <Td isActionCell>
+                <ActionsColumn
+                  items={[
+                    {
+                      title: t("actions.delete"),
+                      onClick: () => onDelete(r),
+                      isDanger: true,
+                    },
+                  ]}
+                />
+              </Td>
+            )}
           </Tr>
         ))}
       </Tbody>

@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 import { AdminPaths } from "@app/Paths";
@@ -10,6 +16,7 @@ import {
 
 import { AddDiscoveryRuleModal } from "./AddDiscoveryRuleModal";
 import { groupedRules } from "./BundleRuleSets";
+import { DiscoveryLabelFields } from "./DiscoveryLabelFields";
 import { RuleBundleWizard } from "./RuleBundleWizard";
 import { RuleUploads, parseRuleFile } from "./RuleUploads";
 import { ruleYaml, sets } from "./data";
@@ -19,14 +26,19 @@ import { Discoverers } from "./index";
 jest.unmock("react-router-dom");
 
 jest.mock("@app/auth", () => ({
-  useHasSomeScopes: (scopes: string[]) => scopes.includes("rulesets:get"),
+  useHasSomeScopes: (scopes: string[]) =>
+    scopes.includes("rulesets:get") || mockCanEdit,
 }));
 
 jest.mock("@app/queries/identities", () => ({
   useFetchIdentities: () => ({ identitiesByKind: { source: [] } }),
 }));
 
-afterEach(() => window.sessionStorage.clear());
+let mockCanEdit = false;
+afterEach(() => {
+  mockCanEdit = false;
+  window.sessionStorage.clear();
+});
 
 it("lets discovery readers switch layouts and inspect rules without editing", () => {
   render(
@@ -190,4 +202,86 @@ it("uses the shared custom rules fields in the standalone modal", () => {
       repository: "https://example.org/discovery-rules",
     })
   );
+});
+
+it("lets editors sync Git sets and remove rules while protecting seeded sets", () => {
+  mockCanEdit = true;
+  render(
+    <MemoryRouter
+      initialEntries={[AdminPaths.discoverers]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DiscoveryRulesLayoutProvider>
+        <DiscoveryRulesMasthead>{null}</DiscoveryRulesMasthead>
+        <Discoverers />
+      </DiscoveryRulesLayoutProvider>
+    </MemoryRouter>
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "discoverers.directRules" })
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "discoverers.technologyDiscovery" })
+  );
+  const seeded = screen.getByRole("row", { name: /^Java discovery / });
+  expect(
+    within(seeded).getByRole("button", { name: "Kebab toggle" })
+  ).toBeDisabled();
+  const repository = screen.getByRole("link", { name: "Git" }).closest("tr")!;
+  fireEvent.click(
+    within(repository).getByRole("button", { name: "Kebab toggle" })
+  );
+  fireEvent.click(screen.getByText("discoverers.sync"));
+  expect(
+    within(repository).getByText(new Date().toLocaleDateString())
+  ).toBeInTheDocument();
+  fireEvent.click(within(seeded).getByRole("link", { name: "Java discovery" }));
+  const rule = screen.getByRole("row", { name: /^java-manifest / });
+  fireEvent.click(within(rule).getByRole("button", { name: "Kebab toggle" }));
+  fireEvent.click(screen.getByText("actions.delete"));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "actions.delete",
+    })
+  );
+  expect(
+    screen.queryByRole("row", { name: /^java-manifest / })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("row", { name: /^java-source / })
+  ).toBeInTheDocument();
+});
+
+it("accepts typed discovery labels by keyboard or menu selection", () => {
+  const onLabels = jest.fn();
+  render(
+    <DiscoveryLabelFields
+      groups={[]}
+      options={["discovery=technology"]}
+      labels={["discovery=technology"]}
+      excluded={[]}
+      onLabels={onLabels}
+      onExcluded={jest.fn()}
+    />
+  );
+  const picker = screen.getByRole("combobox", {
+    name: "discoverers.additionalLabels",
+  });
+  fireEvent.change(picker, { target: { value: "  team=platform  " } });
+  fireEvent.keyDown(picker, { key: "Enter" });
+  expect(onLabels).toHaveBeenLastCalledWith([
+    "discovery=technology",
+    "team=platform",
+  ]);
+  expect(picker).toHaveValue("");
+  fireEvent.change(picker, { target: { value: "team=payments" } });
+  fireEvent.click(screen.getByRole("option", { name: /composed.add/ }));
+  expect(onLabels).toHaveBeenLastCalledWith([
+    "discovery=technology",
+    "team=payments",
+  ]);
+  fireEvent.change(picker, { target: { value: "discovery=technology" } });
+  expect(
+    screen.queryByRole("option", { name: /composed.add/ })
+  ).not.toBeInTheDocument();
 });
