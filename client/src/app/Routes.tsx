@@ -127,7 +127,7 @@ const DiscoveryRulesRedirect = () => {
       to={
         profileId
           ? `${AdminPaths.technologyDiscovery}/bundles/${profileId}`
-          : AdminPaths.ruleBundles
+          : AdminPaths.technologyDiscovery
       }
       replace
     />
@@ -205,7 +205,7 @@ export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: General, path: Paths.general },
   { comp: Discoverers, path: Paths.discoverers },
   { comp: Discoverers, path: Paths.technologyDiscovery },
-  { comp: Discoverers, path: Paths.ruleBundles },
+  { comp: DiscoveryRulesRedirect, path: Paths.ruleBundles },
   { comp: Discoverers, path: Paths.discoveryBundle },
   { comp: DiscoveryRulesRedirect, path: Paths.discoveryRules },
   { comp: DiscoveryRulesRedirect, path: Paths.discoveryRuleProfile },

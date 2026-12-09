@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { AdminPaths } from "@app/Paths";
 import {
@@ -79,7 +79,6 @@ it("keeps a previously saved subset of rules until its set checkbox changes", as
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <RuleBundleWizard
-        direct
         catalog={groups}
         customRules={[]}
         existingNames={[]}
@@ -103,6 +102,18 @@ it("keeps a previously saved subset of rules until its set checkbox changes", as
         }}
       />
     </MemoryRouter>
+  );
+  expect(
+    within(screen.getByRole("navigation"))
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+  ).toEqual([
+    "discoverers.bundleDetails",
+    "discoverers.ruleSetsTitle",
+    "discoveryRules.reviewStep",
+  ]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "discoverers.ruleSetsTitle" })
   );
   const check = screen.getByRole("checkbox", { name: "Java discovery" });
   expect(check).toBePartiallyChecked();
@@ -227,7 +238,24 @@ it("lets editors sync Git sets and remove rules while protecting seeded sets", (
   expect(
     within(seeded).getByRole("button", { name: "Kebab toggle" })
   ).toBeDisabled();
-  const repository = screen.getByRole("link", { name: "Git" }).closest("tr")!;
+  expect(
+    screen.queryByRole("button", { name: "discoverers.editDirectRules" })
+  ).not.toBeInTheDocument();
+  const status = within(seeded).getByRole("switch", { name: "Java discovery" });
+  expect(status).toBeChecked();
+  fireEvent.click(status);
+  expect(status).not.toBeChecked();
+  expect(
+    window.sessionStorage.getItem("discoverer-direct-config-v1")
+  ).toContain('"disabledRuleSetIds":["java-discovery"]');
+  const team = screen.getByRole("row", { name: /^Team discovery examples / });
+  expect(within(team).getByRole("link", { name: "Git" })).toHaveAttribute(
+    "href",
+    "https://github.com/example-org/team-discovery-rules"
+  );
+  const repository = screen.getByRole("row", {
+    name: /discoverers.gitRuleSet /,
+  });
   fireEvent.click(
     within(repository).getByRole("button", { name: "Kebab toggle" })
   );
@@ -285,3 +313,134 @@ it("accepts typed discovery labels by keyboard or menu selection", () => {
     screen.queryByRole("option", { name: /composed.add/ })
   ).not.toBeInTheDocument();
 });
+
+it("creates a bundle from a custom source without a rule-set selection step", async () => {
+  const onSave = jest.fn();
+  render(
+    <MemoryRouter
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <RuleBundleWizard
+        catalog={[]}
+        customRules={[]}
+        supportedLabels={[]}
+        existingNames={[]}
+        onClose={jest.fn()}
+        onSave={onSave}
+      />
+    </MemoryRouter>
+  );
+  const nav = within(screen.getByRole("navigation"));
+  expect(
+    nav.getAllByRole("button").map((button) => button.textContent)
+  ).toEqual([
+    "discoverers.bundleDetails",
+    "discoverers.customRulesStep",
+    "discoverers.labels",
+    "discoveryRules.reviewStep",
+  ]);
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "discoverers.bundleName" }),
+    { target: { value: "Example bundle" } }
+  );
+  const next = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  next();
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "discoveryRules.sourceRepository" }),
+    { target: { value: "https://example.org/discovery-rules" } }
+  );
+  next();
+  expect(
+    screen.getByRole("combobox", { name: "discoverers.additionalLabels" })
+  ).toBeVisible();
+  next();
+  fireEvent.click(
+    screen.getByRole("button", { name: "discoverers.createBundle" })
+  );
+  await waitFor(() =>
+    expect(onSave.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        name: "Example bundle",
+        setIds: [],
+        customRuleRepository: "https://example.org/discovery-rules",
+      })
+    )
+  );
+});
+
+it("omits the seeded Java sets in the Team discovery examples editor", () => {
+  mockCanEdit = true;
+  render(
+    <MemoryRouter
+      initialEntries={[
+        `${AdminPaths.technologyDiscovery}/bundles/team-examples`,
+      ]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DiscoveryRulesLayoutProvider>
+        <Routes>
+          <Route path={AdminPaths.discoveryBundle} element={<Discoverers />} />
+        </Routes>
+      </DiscoveryRulesLayoutProvider>
+    </MemoryRouter>
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "discoverers.editBundle" })
+  );
+  const wizard = within(screen.getByRole("dialog"));
+  fireEvent.click(
+    wizard.getByRole("button", { name: "discoverers.ruleSetsTitle" })
+  );
+  expect(
+    wizard.getByRole("columnheader", { name: "discoverers.source" })
+  ).toBeInTheDocument();
+  expect(
+    wizard.queryByRole("checkbox", { name: "Java discovery" })
+  ).not.toBeInTheDocument();
+  expect(
+    wizard.queryByRole("checkbox", { name: "Java web discovery" })
+  ).not.toBeInTheDocument();
+  expect(
+    wizard.getByRole("checkbox", { name: "Team discovery examples" })
+  ).toBeChecked();
+});
+
+it.each([
+  ["java-default", false],
+  ["team-examples", true],
+])(
+  "shows the mock custom sets only in their destination bundle (%s)",
+  (id, showsCustomSets) => {
+    mockCanEdit = true;
+    render(
+      <MemoryRouter
+        initialEntries={[`${AdminPaths.technologyDiscovery}/bundles/${id}`]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <DiscoveryRulesLayoutProvider>
+          <Routes>
+            <Route
+              path={AdminPaths.discoveryBundle}
+              element={<Discoverers />}
+            />
+          </Routes>
+        </DiscoveryRulesLayoutProvider>
+      </MemoryRouter>
+    );
+    const table = within(
+      screen.getByRole("grid", { name: "discoverers.ruleSetsTitle" })
+    );
+    expect(
+      table.queryAllByRole("link", {
+        name: /discoverers\.(uploadedRuleSet|gitRuleSet)/,
+      })
+    ).toHaveLength(showsCustomSets ? 2 : 0);
+    expect(
+      table.queryAllByRole("columnheader", { name: "discoverers.lastSync" })
+    ).toHaveLength(showsCustomSets ? 1 : 0);
+    expect(
+      table.queryAllByRole("button", { name: "Kebab toggle" })
+    ).toHaveLength(showsCustomSets ? 3 : 0);
+  }
+);

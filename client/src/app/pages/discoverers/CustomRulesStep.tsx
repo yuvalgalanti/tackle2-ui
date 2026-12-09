@@ -71,6 +71,7 @@ export function CustomRulesStep({
   chosen = [],
   customRuleIds = [],
   hasSource,
+  sourceRequiredMessage = "discoverers.sourceRequired",
   manualContent,
   used = [],
   onRepositoryChange,
@@ -82,6 +83,7 @@ export function CustomRulesStep({
   chosen?: SetGroup[];
   customRuleIds?: string[];
   hasSource?: boolean;
+  sourceRequiredMessage?: string;
   manualContent?: ReactNode;
   used?: string[];
   onRepositoryChange: (key: keyof RepositoryFields, value: string) => void;
@@ -110,11 +112,7 @@ export function CustomRulesStep({
         <Title headingLevel="h2">{t("discoveryRules.customRules")}</Title>
       )}
       {hasSource === false && (
-        <Alert
-          variant="warning"
-          isInline
-          title={t("discoverers.sourceRequired")}
-        />
+        <Alert variant="warning" isInline title={t(sourceRequiredMessage)} />
       )}
       <Tabs activeKey={tab} onSelect={(_, k) => onTab(k)}>
         <Tab eventKey="repository" title={t("discoverers.repositoryTab")}>

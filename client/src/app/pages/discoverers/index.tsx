@@ -70,6 +70,7 @@ import {
   BundleRuleSets,
   RulesTable,
   type SetGroup,
+  customRuleSetId,
   groupedRules,
   isGitRuleSet,
 } from "./BundleRuleSets";
@@ -85,6 +86,7 @@ type Bundle = DiscoveryBundleSeed & {
   exclusions?: string[];
   references?: SetGroup[];
   lastSync?: Record<string, string>;
+  disabledRuleSetIds?: string[];
 };
 type BundleRules = Record<string, CustomRule[]>;
 
@@ -150,8 +152,18 @@ const includedRules = (bundle: Bundle, customRules: BundleRules): Rule[] => {
   const labels = bundle.labels ?? selectableLabels;
   const excluded =
     bundle.exclusions ?? splitLabels(bundle.draft?.excludedRuleLabels);
+  const disabled = new Set(bundle.disabledRuleSetIds);
+  const disabledRuleIds = new Set([
+    ...sets
+      .filter((set) => disabled.has(set.id))
+      .flatMap((set) => set.rules.map((rule) => rule.id)),
+    ...(customRules[bundle.id] ?? [])
+      .filter((rule) => disabled.has(customRuleSetId(rule)))
+      .map((rule) => rule.id),
+  ]);
   return selectedRules(bundle, customRules).filter(
     (rule) =>
+      !disabledRuleIds.has(rule.id) &&
       !rule.labels.some(
         (l) => l !== "konveyor.io/include=always" && excluded.includes(l)
       ) &&
@@ -205,14 +217,10 @@ const directSeed = {
 
 export const Discoverers = () => {
   const { layout } = useDiscoveryRulesLayout();
-  const { pathname } = useLocation();
   const { bundleId } = useParams<{ bundleId: string }>();
   const direct = layout === "direct";
 
-  if (
-    direct &&
-    (bundleId || pathname.replace(/\/+$/, "") === AdminPaths.ruleBundles)
-  ) {
+  if (direct && bundleId) {
     return <Navigate to={AdminPaths.technologyDiscovery} replace />;
   }
 
@@ -231,7 +239,7 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
     : "discoverer-bundles-v2";
   const rulesKey = direct
     ? "discoverer-direct-custom-rules-v1"
-    : "discoverer-custom-rules-v3";
+    : "discoverer-custom-rules-v4";
   const enabledKey = direct
     ? "discoverer-direct-enabled-v1"
     : "discoverer-technology-enabled-v2";
@@ -258,22 +266,23 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
       : readState(
           rulesKey,
           (() => {
-            const existing = readState<BundleRules>(
-              "discoverer-custom-rules-v2",
-              seededCustomRules
+            const existing = readState<BundleRules | null>(
+              "discoverer-custom-rules-v3",
+              readState<BundleRules | null>("discoverer-custom-rules-v2", null)
             );
-            const uploaded = seededCustomRules["java-default"].filter(
-              (rule) => rule.source === "Uploaded YAML"
-            );
+            if (!existing) return seededCustomRules;
+            const examples = seededCustomRules["team-examples"];
+            const exampleIds = new Set(examples.map((rule) => rule.id));
+            const teamRules = existing["team-examples"] ?? [];
             return {
               ...existing,
-              "java-default": [
-                ...(existing["java-default"] ?? []),
-                ...uploaded.filter(
-                  (rule) =>
-                    !(existing["java-default"] ?? []).some(
-                      (item) => item.id === rule.id
-                    )
+              "java-default": (existing["java-default"] ?? []).filter(
+                (rule) => !exampleIds.has(rule.id)
+              ),
+              "team-examples": [
+                ...teamRules,
+                ...examples.filter(
+                  (example) => !teamRules.some((rule) => rule.id === example.id)
                 ),
               ],
             };
@@ -432,14 +441,12 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
     setEditingId(null);
     setNotice(
       t(
-        direct
-          ? "discoverers.directRulesUpdated"
-          : editingBundle
-            ? "discoverers.bundleUpdated"
-            : "discoverers.bundleCreated"
+        editingBundle
+          ? "discoverers.bundleUpdated"
+          : "discoverers.bundleCreated"
       )
     );
-    if (!direct) navigate(`${AdminPaths.technologyDiscovery}/bundles/${id}`);
+    navigate(`${AdminPaths.technologyDiscovery}/bundles/${id}`);
   };
 
   const addCustomRule = (rules: CustomRule[], reference?: SetGroup) => {
@@ -565,6 +572,9 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
             return {
               ...item,
               lastSync,
+              disabledRuleSetIds: removeSet
+                ? item.disabledRuleSetIds?.filter((id) => id !== group.id)
+                : item.disabledRuleSetIds,
               setIds: removeSet
                 ? item.setIds.filter((id) => id !== group.id)
                 : item.setIds,
@@ -610,9 +620,7 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
       ? bundle.name
       : bundleId
         ? t("discoverers.bundleNotFound")
-        : pathname === AdminPaths.ruleBundles
-          ? t("discoverers.ruleBundles")
-          : t("discoverers.technologyDiscovery");
+        : t("discoverers.technologyDiscovery");
 
   if (setKey && bundle)
     return (
@@ -623,8 +631,8 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
           </BreadcrumbItem>
           {!direct && (
             <BreadcrumbItem>
-              <Link to={AdminPaths.ruleBundles}>
-                {t("discoverers.ruleBundles")}
+              <Link to={AdminPaths.technologyDiscovery}>
+                {t("discoverers.technologyDiscovery")}
               </Link>
             </BreadcrumbItem>
           )}
@@ -718,14 +726,13 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
                 </Link>
               </BreadcrumbItem>
               <BreadcrumbItem>
-                <Link to={AdminPaths.ruleBundles}>
-                  {t("discoverers.ruleBundles")}
+                <Link to={AdminPaths.technologyDiscovery}>
+                  {t("discoverers.technologyDiscovery")}
                 </Link>
               </BreadcrumbItem>
               <BreadcrumbItem isActive>{heading}</BreadcrumbItem>
             </Breadcrumb>
-          ) : pathname === AdminPaths.technologyDiscovery ||
-            pathname === AdminPaths.ruleBundles ? (
+          ) : pathname === AdminPaths.technologyDiscovery ? (
             <Breadcrumb>
               <BreadcrumbItem>
                 <Link to={AdminPaths.discoverers}>
@@ -733,9 +740,7 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
                 </Link>
               </BreadcrumbItem>
               <BreadcrumbItem isActive>
-                {pathname === AdminPaths.ruleBundles
-                  ? t("discoverers.ruleBundles")
-                  : t("discoverers.technologyDiscovery")}
+                {t("discoverers.technologyDiscovery")}
               </BreadcrumbItem>
             </Breadcrumb>
           ) : null}
@@ -747,13 +752,11 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
             </Title>
             {bundle && canEdit && (
               <div className="discovery-heading-actions">
-                <Button onClick={() => startEdit(bundle.id)}>
-                  {t(
-                    direct
-                      ? "discoverers.editDirectRules"
-                      : "discoverers.editBundle"
-                  )}
-                </Button>
+                {!direct && (
+                  <Button onClick={() => startEdit(bundle.id)}>
+                    {t("discoverers.editBundle")}
+                  </Button>
+                )}
                 <Button
                   variant={ButtonVariant.secondary}
                   onClick={() => setAddRuleOpen(true)}
@@ -1072,11 +1075,34 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
               <BundleRuleSets
                 groups={groups}
                 management={{
-                  lastSync: bundle.lastSync ?? {},
-                  onSync: canEdit ? syncRuleSet : undefined,
-                  onDelete: canEdit
-                    ? (group) => setDeletion({ group })
+                  isEnabled: direct
+                    ? (group) => !bundle.disabledRuleSetIds?.includes(group.id)
                     : undefined,
+                  onToggle:
+                    direct && canEdit
+                      ? (group, enabled) => {
+                          setBundles((current) =>
+                            current.map((item) => {
+                              if (item.id !== bundle.id) return item;
+                              const disabled = new Set(item.disabledRuleSetIds);
+                              if (enabled) disabled.delete(group.id);
+                              else disabled.add(group.id);
+                              return {
+                                ...item,
+                                disabledRuleSetIds: [...disabled],
+                              };
+                            })
+                          );
+                        }
+                      : undefined,
+                  lastSync: bundle.builtIn
+                    ? undefined
+                    : (bundle.lastSync ?? {}),
+                  onSync: canEdit && !bundle.builtIn ? syncRuleSet : undefined,
+                  onDelete:
+                    canEdit && !bundle.builtIn
+                      ? (group) => setDeletion({ group })
+                      : undefined,
                 }}
               />
             </CardBody>
@@ -1130,13 +1156,13 @@ const DiscoverersContent = ({ direct }: { direct: boolean }) => {
           setNotice(t("discoverers.bundleDeleted"));
         }}
       />
-      {wizardMode && (
+      {!direct && wizardMode && (
         <RuleBundleWizard
-          direct={direct}
           existingNames={bundles
             .filter((item) => item.id !== editingId)
             .map((item) => item.name)}
           catalog={catalog}
+          hideSeededRuleSets={editingBundle?.id === "team-examples"}
           customRules={customOptions}
           supportedLabels={[
             ...new Set([...selectableLabels, ...(editingBundle?.labels ?? [])]),

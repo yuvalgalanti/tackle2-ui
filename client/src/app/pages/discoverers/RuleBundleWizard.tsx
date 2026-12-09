@@ -69,9 +69,9 @@ const defaults: NewRuleBundle = {
 };
 
 export const RuleBundleWizard = ({
-  direct = false,
   existingNames,
   catalog,
+  hideSeededRuleSets = false,
   customRules,
   supportedLabels,
   initialBundle,
@@ -80,9 +80,9 @@ export const RuleBundleWizard = ({
   onClose,
   onSave,
 }: {
-  direct?: boolean;
   existingNames: string[];
   catalog: SetGroup[];
+  hideSeededRuleSets?: boolean;
   customRules: CustomRule[];
   supportedLabels: string[];
   initialBundle?: NewRuleBundle;
@@ -160,9 +160,11 @@ export const RuleBundleWizard = ({
       ],
     }))
     .concat(addedGroups.filter((a) => !catalog.some((g) => g.id === a.id)));
+  const ruleIdField = (group: SetGroup) =>
+    sets.some((set) => set.id === group.id) ? "ruleIds" : "customRuleIds";
   const checked = (g: SetGroup) => {
     if (!g.rules.length) return setIds.includes(g.id);
-    const ids = g.custom ? customRuleIds : ruleIds;
+    const ids = draft[ruleIdField(g)];
     const count = g.rules.filter((r) => ids.includes(r.id)).length;
     return count === 0 ? false : count === g.rules.length ? true : null;
   };
@@ -179,7 +181,7 @@ export const RuleBundleWizard = ({
         )
     )
       setValue("customRuleRepository", "");
-    const field = g.custom ? "customRuleIds" : "ruleIds";
+    const field = ruleIdField(g);
     const ids = g.rules.map((r) => r.id);
     setValue(
       field,
@@ -203,11 +205,7 @@ export const RuleBundleWizard = ({
     );
   const isEditing = Boolean(initialBundle);
   const wizardTitle = t(
-    direct
-      ? "discoverers.editDirectRules"
-      : isEditing
-        ? "discoverers.editBundle"
-        : "discoverers.createBundle"
+    isEditing ? "discoverers.editBundle" : "discoverers.createBundle"
   );
 
   const details = (
@@ -262,6 +260,71 @@ export const RuleBundleWizard = ({
       </Form>
     </WizardStep>
   );
+  const customRulesStep = (
+    <WizardStep
+      key="custom"
+      id="discovery-custom"
+      name={t("discoverers.customRulesStep")}
+      footer={{ isNextDisabled: !validSource }}
+    >
+      <CustomRulesStep
+        draft={draft}
+        tab={tab}
+        onTab={setTab}
+        chosen={chosen}
+        customRuleIds={customRuleIds}
+        hasSource={hasSource}
+        sourceRequiredMessage="discoverers.customSourceRequired"
+        used={[...sets.flatMap((s) => s.rules), ...customRules, ...uploads].map(
+          (r) => r.id
+        )}
+        onRepositoryChange={(key, value) => {
+          if (
+            key === "customRuleRepository" ||
+            key === "customRuleBranch" ||
+            key === "rootPath"
+          ) {
+            const oldId = repositoryId(
+              repo,
+              draft.customRuleBranch,
+              draft.rootPath
+            );
+            setValue(
+              "setIds",
+              getValues("setIds").filter((id) => id !== oldId)
+            );
+          }
+          setValue(key, value);
+        }}
+        onUpload={(items) => {
+          setValue("uploads", [...uploads, ...items]);
+          setValue("customRuleIds", [
+            ...customRuleIds,
+            ...items.map((r) => r.id),
+          ]);
+        }}
+      />
+    </WizardStep>
+  );
+  const labelsStep = (
+    <WizardStep
+      key="labels"
+      id="discovery-labels"
+      name={t("discoverers.labels")}
+    >
+      <Title headingLevel="h2">{t("discoverers.labels")}</Title>
+      <Form isHorizontal className="discovery-step-form">
+        <DiscoveryLabelFields
+          groups={chosen}
+          labels={labels}
+          options={supportedLabels}
+          excluded={splitLabels(draft.excludedRuleLabels)}
+          onLabels={(v) => setValue("labels", v)}
+          onExcluded={(v) => setValue("excludedRuleLabels", v.join(", "))}
+        />
+      </Form>
+    </WizardStep>
+  );
   return (
     <Modal isOpen aria-label={wizardTitle} variant="large" width={1300}>
       <Wizard
@@ -269,85 +332,25 @@ export const RuleBundleWizard = ({
         onClose={onClose}
         header={<WizardHeader title={wizardTitle} onClose={onClose} />}
       >
-        {!direct && !isEditing && details}
-        <WizardStep
-          id="discovery-bundle-targets"
-          name={t("discoverers.ruleSetsTitle")}
-        >
-          <Title headingLevel="h2">{t("discoverers.ruleSetsTitle")}</Title>
-          <BundleRuleSets groups={groups} selection={{ checked, toggle }} />
-        </WizardStep>
-        {!direct && isEditing && details}
-        <WizardStep
-          id="discovery-bundle-advanced"
-          name={t("discoveryRules.advancedStep")}
-          steps={[
-            <WizardStep
-              key="custom"
-              id="discovery-custom"
-              name={t("discoveryRules.customRules")}
-              footer={{ isNextDisabled: !validSource }}
-            >
-              <CustomRulesStep
-                draft={draft}
-                tab={tab}
-                onTab={setTab}
-                chosen={chosen}
-                customRuleIds={customRuleIds}
-                hasSource={hasSource}
-                used={[
-                  ...sets.flatMap((s) => s.rules),
-                  ...customRules,
-                  ...uploads,
-                ].map((r) => r.id)}
-                onRepositoryChange={(key, value) => {
-                  if (
-                    key === "customRuleRepository" ||
-                    key === "customRuleBranch" ||
-                    key === "rootPath"
-                  ) {
-                    const oldId = repositoryId(
-                      repo,
-                      draft.customRuleBranch,
-                      draft.rootPath
-                    );
-                    setValue(
-                      "setIds",
-                      getValues("setIds").filter((id) => id !== oldId)
-                    );
-                  }
-                  setValue(key, value);
-                }}
-                onUpload={(items) => {
-                  setValue("uploads", [...uploads, ...items]);
-                  setValue("customRuleIds", [
-                    ...customRuleIds,
-                    ...items.map((r) => r.id),
-                  ]);
-                }}
-              />
-            </WizardStep>,
-            <WizardStep
-              key="labels"
-              id="discovery-labels"
-              name={t("discoverers.labels")}
-            >
-              <Title headingLevel="h2">{t("discoverers.labels")}</Title>
-              <Form isHorizontal className="discovery-step-form">
-                <DiscoveryLabelFields
-                  groups={chosen}
-                  labels={labels}
-                  options={supportedLabels}
-                  excluded={splitLabels(draft.excludedRuleLabels)}
-                  onLabels={(v) => setValue("labels", v)}
-                  onExcluded={(v) =>
-                    setValue("excludedRuleLabels", v.join(", "))
-                  }
-                />
-              </Form>
-            </WizardStep>,
-          ]}
-        />
+        {details}
+        {isEditing && (
+          <WizardStep
+            id="discovery-bundle-targets"
+            name={t("discoverers.ruleSetsTitle")}
+          >
+            <Title headingLevel="h2">{t("discoverers.ruleSetsTitle")}</Title>
+            <BundleRuleSets
+              groups={
+                hideSeededRuleSets
+                  ? groups.filter((group) => group.custom)
+                  : groups
+              }
+              selection={{ checked, toggle }}
+            />
+          </WizardStep>
+        )}
+        {!isEditing && customRulesStep}
+        {!isEditing && labelsStep}
         <WizardStep
           id="discovery-bundle-review"
           name={t("discoveryRules.reviewStep")}
@@ -365,23 +368,13 @@ export const RuleBundleWizard = ({
             <Title headingLevel="h3" size="xl">
               {t("discoveryRules.reviewStep")}
             </Title>
-            <Content component="p">
-              {t(
-                direct
-                  ? "discoverers.reviewDirectRulesHelp"
-                  : "discoverers.reviewBundleHelp"
-              )}
-            </Content>
+            <Content component="p">{t("discoverers.reviewBundleHelp")}</Content>
           </Content>
           <div className="discovery-review-details">
-            {!direct && (
-              <>
-                <strong>{t("discoverers.bundleName")}</strong>
-                <span>{name}</span>
-                <strong>{t("discoveryRules.description")}</strong>
-                <span>{description || "—"}</span>
-              </>
-            )}
+            <strong>{t("discoverers.bundleName")}</strong>
+            <span>{name}</span>
+            <strong>{t("discoveryRules.description")}</strong>
+            <span>{description || "—"}</span>
             <strong>{t("discoverers.ruleSets")}</strong>
             <span>{chosen.map((g) => g.name).join(", ") || "—"}</span>
             <strong>{t("discoverers.rulesTitle")}</strong>

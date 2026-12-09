@@ -1,6 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
-import { Button, Checkbox, Label, LabelGroup } from "@patternfly/react-core";
+import {
+  Button,
+  Checkbox,
+  Label,
+  LabelGroup,
+  Switch,
+} from "@patternfly/react-core";
 import { ExternalLinkAltIcon } from "@patternfly/react-icons";
 import {
   ActionsColumn,
@@ -57,7 +63,7 @@ export function groupedRules(
       ...set,
       rules: set.rules.filter((rule) => rules.some((r) => r.id === rule.id)),
       owner: "Red Hat",
-      custom: false,
+      custom: set.source === "Custom",
     }))
     .filter((group) => group.rules.length);
   for (const rule of custom) {
@@ -112,7 +118,9 @@ export function BundleRuleSets({
 }: {
   groups: SetGroup[];
   management?: {
-    lastSync: Record<string, string>;
+    lastSync?: Record<string, string>;
+    isEnabled?: (group: SetGroup) => boolean;
+    onToggle?: (group: SetGroup, enabled: boolean) => void;
     onSync?: (group: SetGroup) => void;
     onDelete?: (group: SetGroup) => void;
   };
@@ -128,12 +136,12 @@ export function BundleRuleSets({
       <Thead>
         <Tr>
           {selection && <Th screenReaderText={t("terms.select")} />}
-          {["setName", "description", "labels", "rulesTitle", "owner"].map(
-            (k) => (
-              <Th key={k}>{t("discoverers." + k)}</Th>
-            )
-          )}
-          {management && <Th>{t("discoverers.lastSync")}</Th>}
+          <Th>{t("terms.name")}</Th>
+          {["description", "labels", "rulesTitle", "source"].map((key) => (
+            <Th key={key}>{t("discoverers." + key)}</Th>
+          ))}
+          {management?.lastSync && <Th>{t("discoverers.lastSync")}</Th>}
+          {management?.isEnabled && <Th>{t("discoverers.status")}</Th>}
           {management?.onDelete && (
             <Th screenReaderText={t("actions.rowActions")} />
           )}
@@ -142,7 +150,7 @@ export function BundleRuleSets({
       <Tbody>
         {groups.map((g, i) => {
           const syncedAt =
-            management?.lastSync[g.id] ??
+            management?.lastSync?.[g.id] ??
             g.lastSyncedAt ??
             seededSyncDates.get(g.id);
           return (
@@ -194,11 +202,21 @@ export function BundleRuleSets({
                   g.owner
                 )}
               </Td>
-              {management && (
+              {management?.lastSync && (
                 <Td>
                   {isGitRuleSet(g) && syncedAt
                     ? new Date(syncedAt).toLocaleDateString()
                     : "—"}
+                </Td>
+              )}
+              {management?.isEnabled && (
+                <Td>
+                  <Switch
+                    aria-label={g.name}
+                    isChecked={management.isEnabled(g)}
+                    isDisabled={!management.onToggle}
+                    onChange={(_, enabled) => management.onToggle?.(g, enabled)}
+                  />
                 </Td>
               )}
               {management?.onDelete && (

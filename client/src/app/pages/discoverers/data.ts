@@ -27,6 +27,7 @@ export type RuleSet = {
   name: string;
   description: string;
   language: string;
+  repository?: string;
   source: "Seeded" | "Custom";
   labels: string[];
   rules: Rule[];
@@ -121,6 +122,7 @@ export const sets: RuleSet[] = [
   {
     id: "team-rules",
     name: "Team discovery examples",
+    repository: "https://github.com/example-org/team-discovery-rules",
     description: "Example of a custom rule set; no Hub data is changed.",
     language: "Any",
     source: "Custom",
@@ -156,7 +158,7 @@ export const seedBundles: DiscoveryBundleSeed[] = [
   },
 ];
 export const seededCustomRules: Record<string, CustomRule[]> = {
-  "java-default": [
+  "team-examples": [
     {
       id: "uploaded-debug-logging",
       description: "Find debug logging configuration",

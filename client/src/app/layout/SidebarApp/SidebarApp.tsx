@@ -27,7 +27,6 @@ import {
 } from "@app/Routes";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
-import { useDiscoveryRulesLayout } from "@app/components/DiscoveryRulesLayout";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 
 import "./SidebarApp.css";
@@ -293,8 +292,6 @@ const AdminSidebar = ({
 }) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const { layout } = useDiscoveryRulesLayout();
-  const direct = layout === "direct";
   const adminAccess = useHasSomeScopes(adminViewScopes);
   return (
     <PersonaSidebar
@@ -407,26 +404,13 @@ const AdminSidebar = ({
           <NavItem
             isActive={
               pathname === AdminPaths.discoverers ||
-              (direct &&
-                isNavItemActive(pathname, AdminPaths.technologyDiscovery))
+              isNavItemActive(pathname, AdminPaths.technologyDiscovery)
             }
           >
             <NavLink to={AdminPaths.discoverers}>
               {t("discoverers.title")}
             </NavLink>
           </NavItem>
-          {!direct && (
-            <NavItem
-              isActive={
-                isNavItemActive(pathname, AdminPaths.ruleBundles) ||
-                isNavItemActive(pathname, AdminPaths.technologyDiscovery)
-              }
-            >
-              <NavLink to={AdminPaths.ruleBundles}>
-                {t("discoverers.ruleBundlesNav")}
-              </NavLink>
-            </NavItem>
-          )}
         </NavExpandable>
       </NavList>
     </PersonaSidebar>
