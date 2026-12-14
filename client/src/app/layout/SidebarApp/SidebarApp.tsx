@@ -395,23 +395,11 @@ const AdminSidebar = ({
             </NavExpandable>
           </>
         )}
-        <NavExpandable
-          title={t("discoverers.navigationTitle")}
-          srText={t("discoverers.navigationTitle")}
-          groupId="admin-discoverers"
-          isExpanded
-        >
-          <NavItem
-            isActive={
-              pathname === AdminPaths.discoverers ||
-              isNavItemActive(pathname, AdminPaths.technologyDiscovery)
-            }
-          >
-            <NavLink to={AdminPaths.discoverers}>
-              {t("discoverers.title")}
-            </NavLink>
-          </NavItem>
-        </NavExpandable>
+        <NavItem isActive={isNavItemActive(pathname, AdminPaths.discoverers)}>
+          <NavLink to={AdminPaths.discoverers}>
+            {t("discoverers.navigationTitle")}
+          </NavLink>
+        </NavItem>
       </NavList>
     </PersonaSidebar>
   );

@@ -8,13 +8,13 @@ import {
   ModalHeader,
 } from "@patternfly/react-core";
 
-import { type SetGroup } from "./BundleRuleSets";
 import {
-  CustomRulesStep,
+  CustomRuleSourceFields,
   type RepositoryFields,
   isValidRepository,
   repositoryReference,
-} from "./CustomRulesStep";
+} from "./CustomRuleSourceFields";
+import { type SetGroup } from "./RuleSetsTable";
 import { useRuleUpload } from "./RuleUploads";
 import type { CustomRule } from "./data";
 
@@ -46,7 +46,7 @@ export function AddDiscoveryRuleModal({
     >
       <ModalHeader title={t("discoverers.addCustomRule")} />
       <ModalBody>
-        <CustomRulesStep
+        <CustomRuleSourceFields
           draft={draft}
           tab={tab}
           onTab={setTab}

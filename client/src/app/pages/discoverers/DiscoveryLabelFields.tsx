@@ -10,7 +10,7 @@ import {
 
 import { MultiSelect } from "@app/components/FilterToolbar/components/MultiSelect";
 
-import { MetadataLabels, type SetGroup } from "./BundleRuleSets";
+import { MetadataLabels, type SetGroup } from "./RuleSetsTable";
 export const splitLabels = (text = "") => [
   ...new Set(
     text

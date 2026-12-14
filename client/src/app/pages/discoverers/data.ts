@@ -1,7 +1,5 @@
 import { dump } from "js-yaml";
 
-import type { NewRuleBundle } from "./RuleBundleWizard";
-
 export type Rule = {
   id: string;
   description: string;
@@ -32,18 +30,6 @@ export type RuleSet = {
   labels: string[];
   rules: Rule[];
 };
-export type DiscoveryBundleSeed = {
-  id: string;
-  name: string;
-  description: string;
-  setIds: string[];
-  ruleIds?: string[];
-  labels?: string[];
-  source: "Seeded" | "Custom";
-  draft?: NewRuleBundle;
-};
-
-// Illustrative seeded content for a UI prototype. The Hub does not supply these definitions yet.
 export const sets: RuleSet[] = [
   {
     id: "java-discovery",
@@ -140,51 +126,32 @@ export const sets: RuleSet[] = [
     ],
   },
 ];
-export const seedBundles: DiscoveryBundleSeed[] = [
+export const seededCustomRules: CustomRule[] = [
   {
-    id: "java-default",
-    name: "Java discovery",
-    description:
-      "Default language and technology discovery for Java applications.",
-    setIds: ["java-discovery", "java-web"],
-    source: "Seeded",
+    id: "uploaded-debug-logging",
+    description: "Find debug logging configuration",
+    labels: ["discovery=technology"],
+    method: "Content pattern",
+    condition: "logging.level.root=DEBUG",
+    outcome: "Review debug logging before migration.",
+    outcomeType: "Issue",
+    source: "Uploaded YAML",
+    owner: "Yuval Galanti",
   },
   {
-    id: "team-examples",
-    name: "Team discovery examples",
-    description: "Custom rules grouped for review before use across the Hub.",
-    setIds: ["team-rules"],
-    source: "Custom",
+    id: "internal-api-endpoint",
+    description: "Find an internal API endpoint",
+    labels: ["discovery=technology"],
+    method: "Content pattern",
+    condition: "Internal API URL in source content",
+    outcome: "Internal API endpoint found. Review before migration.",
+    outcomeType: "Issue",
+    source: "Git repository",
+    repository: "https://github.com/example-org/discovery-rules",
+    lastSyncedAt: "2026-11-17T10:00:00Z",
+    branch: "main",
   },
 ];
-export const seededCustomRules: Record<string, CustomRule[]> = {
-  "team-examples": [
-    {
-      id: "uploaded-debug-logging",
-      description: "Find debug logging configuration",
-      labels: ["discovery=technology"],
-      method: "Content pattern",
-      condition: "logging.level.root=DEBUG",
-      outcome: "Review debug logging before migration.",
-      outcomeType: "Issue",
-      source: "Uploaded YAML",
-      owner: "Yuval Galanti",
-    },
-    {
-      id: "internal-api-endpoint",
-      description: "Find an internal API endpoint",
-      labels: ["discovery=technology"],
-      method: "Content pattern",
-      condition: "Internal API URL in source content",
-      outcome: "Internal API endpoint found. Review before migration.",
-      outcomeType: "Issue",
-      source: "Git repository",
-      repository: "https://github.com/example-org/discovery-rules",
-      lastSyncedAt: "2026-11-17T10:00:00Z",
-      branch: "main",
-    },
-  ],
-};
 
 export const selectableLabels = ["discovery=language", "discovery=technology"];
 export const ruleYaml = (rule: Rule) =>

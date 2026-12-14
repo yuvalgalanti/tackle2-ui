@@ -12,22 +12,20 @@ import {
 } from "@patternfly/react-core";
 import { PencilAltIcon } from "@patternfly/react-icons";
 
-import { MetadataLabels, type SetGroup } from "./BundleRuleSets";
 import { DiscoveryLabelFields } from "./DiscoveryLabelFields";
+import { MetadataLabels, type SetGroup } from "./RuleSetsTable";
 import { selectableLabels } from "./data";
-export function BundleLabels({
+export function DiscoveryLabels({
   labels,
   excluded,
   groups,
   canEdit,
-  direct,
   onSave,
 }: {
   labels: string[];
   excluded: string[];
   groups: SetGroup[];
   canEdit: boolean;
-  direct?: boolean;
   onSave: (labels: string[], excluded: string[]) => void;
 }) {
   const { t } = useTranslation();
@@ -37,7 +35,7 @@ export function BundleLabels({
     <>
       <DescriptionListTerm>
         <div className="discovery-labels-heading">
-          {t(direct ? "discoverers.labelSelector" : "discoverers.labels")}
+          {t("discoverers.labelSelector")}
           {canEdit && (
             <Button
               variant="link"

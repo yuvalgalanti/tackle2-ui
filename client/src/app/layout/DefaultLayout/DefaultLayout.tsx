@@ -2,10 +2,6 @@ import { useRef } from "react";
 import * as React from "react";
 import { Page, SkipToContent } from "@patternfly/react-core";
 
-import {
-  DiscoveryRulesLayoutProvider,
-  DiscoveryRulesMasthead,
-} from "@app/components/DiscoveryRulesLayout";
 import { Notifications } from "@app/components/Notifications";
 import { PageContentWithDrawerProvider } from "@app/components/PageDrawerContext";
 import { useTaskManagerContext } from "@app/components/task-manager/TaskManagerContext";
@@ -39,27 +35,21 @@ export const DefaultLayout: React.FC<DefaultLayoutProps> = ({ children }) => {
   const { isExpanded } = useTaskManagerContext();
 
   return (
-    <DiscoveryRulesLayoutProvider>
-      <Page
-        masthead={
-          <DiscoveryRulesMasthead>
-            <HeaderApp />
-          </DiscoveryRulesMasthead>
-        }
-        sidebar={<SidebarApp />}
-        isManagedSidebar
-        skipToContent={PageSkipToContent}
-        mainContainerId={pageId}
-        isNotificationDrawerExpanded={isExpanded}
-        notificationDrawer={<TaskManagerDrawer ref={drawerRef} />}
-        onNotificationDrawerExpand={() => focusDrawer()}
-        isContentFilled
-      >
-        <PageContentWithDrawerProvider>
-          {children}
-          <Notifications />
-        </PageContentWithDrawerProvider>
-      </Page>
-    </DiscoveryRulesLayoutProvider>
+    <Page
+      masthead={<HeaderApp />}
+      sidebar={<SidebarApp />}
+      isManagedSidebar
+      skipToContent={PageSkipToContent}
+      mainContainerId={pageId}
+      isNotificationDrawerExpanded={isExpanded}
+      notificationDrawer={<TaskManagerDrawer ref={drawerRef} />}
+      onNotificationDrawerExpand={() => focusDrawer()}
+      isContentFilled
+    >
+      <PageContentWithDrawerProvider>
+        {children}
+        <Notifications />
+      </PageContentWithDrawerProvider>
+    </Page>
   );
 };

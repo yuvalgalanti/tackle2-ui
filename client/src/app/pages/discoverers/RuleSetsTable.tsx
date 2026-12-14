@@ -1,12 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Link, useLocation } from "react-router-dom";
-import {
-  Button,
-  Checkbox,
-  Label,
-  LabelGroup,
-  Switch,
-} from "@patternfly/react-core";
+import { Button, Label, LabelGroup, Switch } from "@patternfly/react-core";
 import { ExternalLinkAltIcon } from "@patternfly/react-icons";
 import {
   ActionsColumn,
@@ -29,8 +22,7 @@ export const customRuleSetId = (rule: CustomRule) =>
 export const repositoryId = (url: string, branch?: string, path?: string) =>
   JSON.stringify(["repository", url, branch || "main", path || ""]);
 const seededSyncDates = new Map(
-  Object.values(seededCustomRules)
-    .flat()
+  seededCustomRules
     .filter((rule) => rule.lastSyncedAt)
     .map((rule) => [customRuleSetId(rule), rule.lastSyncedAt])
 );
@@ -111,9 +103,8 @@ export const MetadataLabels = ({ labels }: { labels: string[] }) =>
 export const isGitRuleSet = (group: SetGroup) =>
   !!group.repository && group.repositoryFields?.repositoryType !== "Subversion";
 
-export function BundleRuleSets({
+export function RuleSetsTable({
   groups,
-  selection,
   management,
 }: {
   groups: SetGroup[];
@@ -124,22 +115,16 @@ export function BundleRuleSets({
     onSync?: (group: SetGroup) => void;
     onDelete?: (group: SetGroup) => void;
   };
-  selection?: {
-    checked: (g: SetGroup) => boolean | null;
-    toggle: (g: SetGroup, checked: boolean) => void;
-  };
 }) {
   const { t } = useTranslation();
-  const { pathname } = useLocation();
   return (
     <Table aria-label={t("discoverers.ruleSetsTitle")} variant="compact">
       <Thead>
         <Tr>
-          {selection && <Th screenReaderText={t("terms.select")} />}
           <Th>{t("terms.name")}</Th>
-          {["description", "labels", "rulesTitle", "source"].map((key) => (
-            <Th key={key}>{t("discoverers." + key)}</Th>
-          ))}
+          <Th>{t("discoverers.description")}</Th>
+          <Th>{t("discoverers.rulesTitle")}</Th>
+          <Th>{t("discoverers.source")}</Th>
           {management?.lastSync && <Th>{t("discoverers.lastSync")}</Th>}
           {management?.isEnabled && <Th>{t("discoverers.status")}</Th>}
           {management?.onDelete && (
@@ -153,36 +138,11 @@ export function BundleRuleSets({
             management?.lastSync?.[g.id] ??
             g.lastSyncedAt ??
             seededSyncDates.get(g.id);
+          const enabled = management?.isEnabled?.(g);
           return (
             <Tr key={g.id}>
-              {selection && (
-                <Td>
-                  <Checkbox
-                    id={"select-discovery-set-" + i}
-                    aria-label={g.name}
-                    isChecked={selection.checked(g)}
-                    onChange={(_, checked) => selection.toggle(g, checked)}
-                  />
-                </Td>
-              )}
-              <Td>
-                {selection ? (
-                  g.name
-                ) : (
-                  <Link
-                    to={{
-                      pathname,
-                      search: new URLSearchParams({ ruleSet: g.id }).toString(),
-                    }}
-                  >
-                    {g.name}
-                  </Link>
-                )}
-              </Td>
+              <Td>{g.name}</Td>
               <Td>{g.description}</Td>
-              <Td>
-                <MetadataLabels labels={g.labels} />
-              </Td>
               <Td>{g.reference && !g.rules.length ? "—" : g.rules.length}</Td>
               <Td>
                 {g.repository && /^https?:\/\//i.test(g.repository) ? (
@@ -196,7 +156,11 @@ export function BundleRuleSets({
                     icon={<ExternalLinkAltIcon aria-hidden="true" />}
                     iconPosition="right"
                   >
-                    {isGitRuleSet(g) ? "Git" : "Subversion"}
+                    {isGitRuleSet(g)
+                      ? g.repository
+                          .replace(/^https?:\/\/(?:[^/?#]*@)?/i, "")
+                          .split(/[?#]/)[0]
+                      : "Subversion"}
                   </Button>
                 ) : (
                   g.owner
@@ -212,8 +176,12 @@ export function BundleRuleSets({
               {management?.isEnabled && (
                 <Td>
                   <Switch
+                    hasCheckIcon
                     aria-label={g.name}
-                    isChecked={management.isEnabled(g)}
+                    isChecked={enabled}
+                    label={t(
+                      enabled ? "discoverers.enabled" : "discoverers.disabled"
+                    )}
                     isDisabled={!management.onToggle}
                     onChange={(_, enabled) => management.onToggle?.(g, enabled)}
                   />
@@ -240,60 +208,6 @@ export function BundleRuleSets({
             </Tr>
           );
         })}
-      </Tbody>
-    </Table>
-  );
-}
-export function RulesTable({
-  group,
-  onSelect,
-  onDelete,
-}: {
-  group: SetGroup;
-  onSelect: (rule: Rule) => void;
-  onDelete?: (rule: Rule) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Table aria-label={group.name} variant="compact">
-      <Thead>
-        <Tr>
-          {["ruleId", "description", "labels", "outcome"].map((k) => (
-            <Th key={k}>{t("discoverers." + k)}</Th>
-          ))}
-          {onDelete && <Th screenReaderText={t("actions.rowActions")} />}
-        </Tr>
-      </Thead>
-      <Tbody>
-        {group.rules.map((r) => (
-          <Tr key={r.id}>
-            <Td>
-              <Button isInline variant="link" onClick={() => onSelect(r)}>
-                {r.id}
-              </Button>
-            </Td>
-            <Td>{r.description}</Td>
-            <Td>
-              <MetadataLabels labels={r.labels} />
-            </Td>
-            <Td>
-              {r.outcomeType} · {r.outcome}
-            </Td>
-            {onDelete && (
-              <Td isActionCell>
-                <ActionsColumn
-                  items={[
-                    {
-                      title: t("actions.delete"),
-                      onClick: () => onDelete(r),
-                      isDanger: true,
-                    },
-                  ]}
-                />
-              </Td>
-            )}
-          </Tr>
-        ))}
       </Tbody>
     </Table>
   );

@@ -3,14 +3,9 @@ import { dump, loadAll } from "js-yaml";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
-  Button,
   FileUpload,
   Form,
   FormGroup,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
   TextArea,
   TextInput,
 } from "@patternfly/react-core";
@@ -152,36 +147,4 @@ export function useRuleUpload(
     </Form>
   );
   return { fields, canAdd: !busy && !!yaml.trim(), addRules };
-}
-
-export function RuleUploads({
-  used,
-  onClose,
-  onAdd,
-}: {
-  used: string[];
-  onClose: () => void;
-  onAdd: (rules: CustomRule[]) => void;
-}) {
-  const { t } = useTranslation();
-  const { fields, canAdd, addRules } = useRuleUpload(used, onAdd);
-  return (
-    <Modal
-      isOpen
-      variant="medium"
-      onClose={onClose}
-      aria-label={t("discoverers.addFiles")}
-    >
-      <ModalHeader title={t("discoverers.addFiles")} />
-      <ModalBody>{fields}</ModalBody>
-      <ModalFooter>
-        <Button isDisabled={!canAdd} onClick={addRules}>
-          {t("terms.add")}
-        </Button>
-        <Button variant="link" onClick={onClose}>
-          {t("actions.cancel")}
-        </Button>
-      </ModalFooter>
-    </Modal>
-  );
 }

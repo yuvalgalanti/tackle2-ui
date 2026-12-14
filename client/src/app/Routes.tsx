@@ -1,12 +1,6 @@
 import { type ComponentType, Suspense, lazy } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import {
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-  useParams,
-} from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import {
   AdminPathValues,
@@ -120,19 +114,9 @@ export interface IRoute<T extends string = string> {
   comp: ComponentType;
 }
 
-const DiscoveryRulesRedirect = () => {
-  const { profileId } = useParams<{ profileId: string }>();
-  return (
-    <Navigate
-      to={
-        profileId
-          ? `${AdminPaths.technologyDiscovery}/bundles/${profileId}`
-          : AdminPaths.technologyDiscovery
-      }
-      replace
-    />
-  );
-};
+const DiscoveryRulesRedirect = () => (
+  <Navigate to={AdminPaths.technologyDiscovery} replace />
+);
 
 export const migrationRoutes: IRoute<DevPathValues>[] = [
   { path: Paths.applicationsImportsDetails, comp: ImportDetails },
@@ -206,7 +190,7 @@ export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: Discoverers, path: Paths.discoverers },
   { comp: Discoverers, path: Paths.technologyDiscovery },
   { comp: DiscoveryRulesRedirect, path: Paths.ruleBundles },
-  { comp: Discoverers, path: Paths.discoveryBundle },
+  { comp: DiscoveryRulesRedirect, path: Paths.discoveryBundle },
   { comp: DiscoveryRulesRedirect, path: Paths.discoveryRules },
   { comp: DiscoveryRulesRedirect, path: Paths.discoveryRuleProfile },
   { comp: Identities, path: Paths.identities },

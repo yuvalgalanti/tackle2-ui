@@ -1,27 +1,20 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
-  Button,
-  Content,
   Form,
   FormGroup,
   FormSelect,
   FormSelectOption,
-  SearchInput,
   Tab,
   Tabs,
   TextArea,
   TextInput,
-  Title,
 } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { useFetchIdentities } from "@app/queries/identities";
 
-import { type SetGroup, repositoryId } from "./BundleRuleSets";
-import { RuleUploads } from "./RuleUploads";
-import type { CustomRule } from "./data";
+import { type SetGroup, repositoryId } from "./RuleSetsTable";
 
 export type RepositoryFields = {
   repositoryName?: string;
@@ -64,34 +57,20 @@ export function repositoryReference(values: RepositoryFields): SetGroup {
   };
 }
 
-export function CustomRulesStep({
+export function CustomRuleSourceFields({
   draft,
   tab,
   onTab,
-  chosen = [],
-  customRuleIds = [],
-  hasSource,
-  sourceRequiredMessage = "discoverers.sourceRequired",
   manualContent,
-  used = [],
   onRepositoryChange,
-  onUpload,
 }: {
   draft: RepositoryFields;
   tab: string | number;
   onTab: (key: string | number) => void;
-  chosen?: SetGroup[];
-  customRuleIds?: string[];
-  hasSource?: boolean;
-  sourceRequiredMessage?: string;
-  manualContent?: ReactNode;
-  used?: string[];
+  manualContent: ReactNode;
   onRepositoryChange: (key: keyof RepositoryFields, value: string) => void;
-  onUpload?: (items: CustomRule[]) => void;
 }) {
   const { t } = useTranslation();
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [filter, setFilter] = useState("");
   const { identitiesByKind } = useFetchIdentities();
   const repo = draft.customRuleRepository.trim();
   const repositoryField = (
@@ -108,12 +87,6 @@ export function CustomRulesStep({
   );
   return (
     <>
-      {hasSource !== undefined && (
-        <Title headingLevel="h2">{t("discoveryRules.customRules")}</Title>
-      )}
-      {hasSource === false && (
-        <Alert variant="warning" isInline title={t(sourceRequiredMessage)} />
-      )}
       <Tabs activeKey={tab} onSelect={(_, k) => onTab(k)}>
         <Tab eventKey="repository" title={t("discoverers.repositoryTab")}>
           <Form className="discovery-step-form">
@@ -185,67 +158,9 @@ export function CustomRulesStep({
           </Form>
         </Tab>
         <Tab eventKey="manual" title={t("discoverers.manualTab")}>
-          {manualContent ?? (
-            <>
-              <div className="discovery-heading-actions discovery-step-form">
-                <SearchInput
-                  aria-label={t("discoverers.filterFiles")}
-                  placeholder={t("discoverers.filterFiles")}
-                  value={filter}
-                  onChange={(_, v) => setFilter(v)}
-                />
-                <Button onClick={() => setUploadOpen(true)}>
-                  {t("discoverers.addFiles")}
-                </Button>
-              </div>
-              <Table variant="compact" aria-label={t("discoverers.manualTab")}>
-                <Thead>
-                  <Tr>
-                    <Th>{t("terms.name")}</Th>
-                    <Th>{t("discoverers.numberOfRules")}</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {chosen
-                    .filter(
-                      (g) =>
-                        g.custom &&
-                        !g.repository &&
-                        g.name.toLowerCase().includes(filter.toLowerCase())
-                    )
-                    .map((g) => (
-                      <Tr key={g.id}>
-                        <Td>{g.name}</Td>
-                        <Td>
-                          {
-                            g.rules.filter((r) => customRuleIds.includes(r.id))
-                              .length
-                          }
-                        </Td>
-                      </Tr>
-                    ))}
-                </Tbody>
-              </Table>
-              {!chosen.some(
-                (g) =>
-                  g.custom &&
-                  !g.repository &&
-                  g.name.toLowerCase().includes(filter.toLowerCase())
-              ) && <Content>{t("discoverers.noFiles")}</Content>}
-            </>
-          )}
+          {manualContent}
         </Tab>
       </Tabs>
-      {uploadOpen && onUpload && (
-        <RuleUploads
-          used={used}
-          onClose={() => setUploadOpen(false)}
-          onAdd={(items) => {
-            onUpload(items);
-            setUploadOpen(false);
-          }}
-        />
-      )}
     </>
   );
 }
